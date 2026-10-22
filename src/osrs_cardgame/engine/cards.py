@@ -17,6 +17,7 @@ class Card:
     cost: int
 
     def __post_init__(self) -> None:
+        """Validate the values right after the dataclass __init__ has run."""
         if not self.name:
             raise ValueError("Card name must not be empty")
         if not 0 <= self.cost <= MAX_COST:
@@ -31,6 +32,7 @@ class MinionCard(Card):
     health: int
 
     def __post_init__(self) -> None:
+        """Validate the base card values first, then the minion-specific ones."""
         super().__post_init__()
         if self.attack < 0:
             raise ValueError(f"Attack must not be negative, got {self.attack}")

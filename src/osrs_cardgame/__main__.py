@@ -2,6 +2,7 @@
 
 
 def main() -> None:
+    """Start the game."""
     print("OSRS Cardgame - coming soon!")
 
 

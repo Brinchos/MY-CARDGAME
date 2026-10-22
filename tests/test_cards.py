@@ -8,6 +8,7 @@ from osrs_cardgame.engine.cards import MinionCard
 
 
 def make_goblin() -> MinionCard:
+    """Create a standard Goblin card to use in tests."""
     return MinionCard(name="Goblin", cost=1, attack=1, health=2)
 
 

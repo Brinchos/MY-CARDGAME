@@ -50,3 +50,7 @@ class Heal:
     def apply(self, target: Healable) -> None:
         """Heal this effect's hitpoints to `target`."""
         target.heal(self.amount)
+
+
+# All effects a card can have. Add new effect classes here.
+type Effect = DealDamage | Heal

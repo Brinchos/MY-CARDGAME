@@ -4,7 +4,9 @@ import dataclasses
 
 import pytest
 
-from osrs_cardgame.engine.cards import MinionCard
+from osrs_cardgame.engine.cards import MinionCard, SpellCard
+from osrs_cardgame.engine.effects import DealDamage, Heal
+from osrs_cardgame.engine.heroes import Hero
 
 
 def make_goblin() -> MinionCard:
@@ -64,3 +66,25 @@ def test_minion_attack_can_be_zero() -> None:
     card = MinionCard(name="Goblin General", cost=1, attack=0, health=1)
 
     assert card.attack == 0
+
+
+def test_spell_card_stores_its_effect() -> None:
+    wind_strike = SpellCard(name="Wind Strike", cost=1, effect=DealDamage(amount=2))
+
+    assert wind_strike.name == "Wind Strike"
+    assert wind_strike.effect == DealDamage(amount=2)
+
+
+def test_spell_card_effect_can_be_applied() -> None:
+    shark = SpellCard(name="Shark", cost=2, effect=Heal(amount=5))
+    hero = Hero(name="Zezima")
+    hero.take_damage(10)
+
+    shark.effect.apply(hero)
+
+    assert hero.hitpoints == 15
+
+
+def test_spell_card_is_validated_like_other_cards() -> None:
+    with pytest.raises(ValueError):
+        SpellCard(name="", cost=1, effect=DealDamage(amount=2))

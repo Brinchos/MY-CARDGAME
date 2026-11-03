@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from osrs_cardgame.engine.effects import Effect
+
 MAX_COST = 10
 
 
@@ -38,3 +40,13 @@ class MinionCard(Card):
             raise ValueError(f"Attack must not be negative, got {self.attack}")
         if self.health < 1:
             raise ValueError(f"Health must be at least 1, got {self.health}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpellCard(Card):
+    """A card with an effect that happens once when played, then it is discarded.
+
+    The card does not know what its effect does; it just holds it (Strategy pattern).
+    """
+
+    effect: Effect

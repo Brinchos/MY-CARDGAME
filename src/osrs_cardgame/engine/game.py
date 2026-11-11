@@ -1,0 +1,105 @@
+"""The game: two players taking turns until one hero dies."""
+
+from dataclasses import dataclass
+
+from osrs_cardgame.engine import combat
+from osrs_cardgame.engine.heroes import Hero
+from osrs_cardgame.engine.minion import Minion
+from osrs_cardgame.engine.player import IllegalPlayError, Player
+
+FIRST_PLAYER_START_CARDS = 3
+SECOND_PLAYER_START_CARDS = 4
+
+
+@dataclass(kw_only=True)
+class Game:
+    """Keeps track of whose turn it is and enforces the rules between the players.
+
+    This is the only object a UI (or AI) should talk to. Every action is checked,
+    and dead minions are cleaned up and the winner is found after each one.
+    """
+
+    players: tuple[Player, Player]
+    current_index: int = 0
+    winner: Player | None = None
+
+    @property
+    def current_player(self) -> Player:
+        """The player whose turn it is."""
+        return self.players[self.current_index]
+
+    @property
+    def opponent(self) -> Player:
+        """The player who is waiting for their turn."""
+        return self.players[1 - self.current_index]
+
+    @property
+    def is_over(self) -> bool:
+        """True once a hero has died."""
+        return self.winner is not None
+
+    def start(self) -> None:
+        """Draw the starting hands and begin the first player's first turn.
+
+        The decks are expected to be shuffled already.
+        """
+        first, second = self.players
+        for _ in range(FIRST_PLAYER_START_CARDS):
+            first.draw_card()
+        for _ in range(SECOND_PLAYER_START_CARDS):
+            second.draw_card()
+        first.start_turn()
+
+    def play_card(self, hand_index: int, target: Minion | Hero | None = None) -> None:
+        """Let the current player play the card at `hand_index` in their hand."""
+        self._check_not_over()
+        self.current_player.play_card(hand_index, target)
+        self._resolve_deaths()
+
+    def attack(self, attacker_index: int, target_index: int | None = None) -> None:
+        """Let one of the current player's minions attack.
+
+        `attacker_index` points into the current player's board. `target_index`
+        points into the opponent's board, or is None to attack the enemy hero.
+        """
+        self._check_not_over()
+        attacker = _minion_at(self.current_player.board, attacker_index)
+        target: Minion | Hero
+        if target_index is None:
+            target = self.opponent.hero
+        else:
+            target = _minion_at(self.opponent.board, target_index)
+
+        combat.attack(attacker, target)
+        self._resolve_deaths()
+
+    def end_turn(self) -> None:
+        """Pass the turn to the opponent and start their turn."""
+        self._check_not_over()
+        self.current_index = 1 - self.current_index
+        self.current_player.start_turn()
+        # Fatigue damage at turn start can kill a hero
+        self._resolve_deaths()
+
+    def _check_not_over(self) -> None:
+        """Raise IllegalPlayError if the game has already been won."""
+        if self.is_over:
+            raise IllegalPlayError("The game is over")
+
+    def _resolve_deaths(self) -> None:
+        """Remove dead minions from both boards and set the winner if a hero died."""
+        for player in self.players:
+            player.remove_dead_minions()
+
+        first, second = self.players
+        if first.hero.is_dead:
+            self.winner = second
+        elif second.hero.is_dead:
+            self.winner = first
+
+
+def _minion_at(board: list[Minion], index: int) -> Minion:
+    """Return the minion at `index` on `board`, or raise IllegalPlayError."""
+    if not 0 <= index < len(board):
+        raise IllegalPlayError(f"No minion at position {index}")
+    return board[index]

@@ -1,0 +1,156 @@
+"""Tests for the game: turns, actions between players and winning."""
+
+import pytest
+
+from osrs_cardgame.engine.cards import Card, MinionCard, SpellCard
+from osrs_cardgame.engine.effects import DealDamage
+from osrs_cardgame.engine.game import Game
+from osrs_cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
+from osrs_cardgame.engine.minion import Minion
+from osrs_cardgame.engine.player import IllegalPlayError, Player
+
+GOBLIN = MinionCard(name="Goblin", cost=1, attack=1, health=2)
+HILL_GIANT = MinionCard(name="Hill Giant", cost=4, attack=3, health=5)
+WIND_STRIKE = SpellCard(name="Wind Strike", cost=1, effect=DealDamage(amount=2))
+
+
+def make_game(deck: list[Card] | None = None) -> Game:
+    """Create a game where both players get a copy of `deck` (default: 20 Goblins)."""
+    if deck is None:
+        deck = [GOBLIN] * 20
+    return Game(
+        players=(
+            Player(hero=Hero(name="Zezima"), deck=list(deck)),
+            Player(hero=Hero(name="Wise Old Man"), deck=list(deck)),
+        )
+    )
+
+
+def ready_minion(card: MinionCard) -> Minion:
+    """Create a minion that is allowed to attack."""
+    return Minion(card=card, can_attack=True)
+
+
+def test_start_draws_starting_hands_and_begins_first_turn() -> None:
+    game = make_game()
+
+    game.start()
+
+    first, second = game.players
+    assert len(first.hand) == 3 + 1  # starting hand + draw at turn start
+    assert len(second.hand) == 4
+    assert first.prayer == 1
+    assert game.current_player is first
+
+
+def test_end_turn_switches_player_and_starts_their_turn() -> None:
+    game = make_game()
+    game.start()
+    second = game.players[1]
+
+    game.end_turn()
+
+    assert game.current_player is second
+    assert game.opponent is game.players[0]
+    assert second.prayer == 1
+    assert len(second.hand) == 5
+
+
+def test_turns_go_back_and_forth() -> None:
+    game = make_game()
+    game.start()
+
+    game.end_turn()
+    game.end_turn()
+
+    assert game.current_player is game.players[0]
+    assert game.current_player.max_prayer == 2
+
+
+def test_current_player_plays_card() -> None:
+    game = make_game()
+    game.start()
+
+    game.play_card(0)
+
+    assert len(game.current_player.board) == 1
+    assert game.opponent.board == []
+
+
+def test_attack_enemy_hero() -> None:
+    game = make_game()
+    game.current_player.board = [ready_minion(HILL_GIANT)]
+
+    game.attack(0)
+
+    assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS - 3
+
+
+def test_attack_enemy_minion_removes_dead_minions() -> None:
+    game = make_game()
+    giant = ready_minion(HILL_GIANT)
+    game.current_player.board = [giant]
+    game.opponent.board = [ready_minion(GOBLIN)]
+
+    game.attack(0, target_index=0)
+
+    assert game.opponent.board == []
+    assert game.current_player.board == [giant]
+
+
+@pytest.mark.parametrize(
+    ("attacker_index", "target_index"), [(1, None), (0, 1), (-1, 0)]
+)
+def test_attack_with_invalid_index_is_not_allowed(
+    attacker_index: int, target_index: int | None
+) -> None:
+    game = make_game()
+    game.current_player.board = [ready_minion(GOBLIN)]
+    game.opponent.board = [ready_minion(GOBLIN)]
+
+    with pytest.raises(IllegalPlayError):
+        game.attack(attacker_index, target_index)
+
+
+def test_spell_that_kills_minion_removes_it() -> None:
+    game = make_game()
+    game.current_player.hand = [WIND_STRIKE]
+    game.current_player.prayer = 1
+    goblin = Minion(card=GOBLIN)
+    game.opponent.board = [goblin]
+
+    game.play_card(0, target=goblin)
+
+    assert game.opponent.board == []
+
+
+def test_killing_enemy_hero_wins_the_game() -> None:
+    game = make_game()
+    game.current_player.board = [ready_minion(HILL_GIANT)]
+    game.opponent.hero.take_damage(MAX_HERO_HITPOINTS - 3)
+
+    game.attack(0)
+
+    assert game.is_over
+    assert game.winner is game.current_player
+
+
+def test_fatigue_can_end_the_game() -> None:
+    game = make_game(deck=[])
+    game.players[1].hero.take_damage(MAX_HERO_HITPOINTS - 1)
+
+    game.end_turn()
+
+    assert game.winner is game.players[0]
+
+
+def test_no_actions_after_the_game_is_over() -> None:
+    game = make_game()
+    game.winner = game.players[0]
+
+    with pytest.raises(IllegalPlayError):
+        game.end_turn()
+    with pytest.raises(IllegalPlayError):
+        game.attack(0)
+    with pytest.raises(IllegalPlayError):
+        game.play_card(0)

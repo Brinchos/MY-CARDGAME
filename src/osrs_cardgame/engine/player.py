@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass, field
 
-from osrs_cardgame.engine.cards import Card
+from osrs_cardgame.engine.cards import Card, MinionCard, SpellCard
+from osrs_cardgame.engine.effects import Damageable, DealDamage, Heal
 from osrs_cardgame.engine.heroes import Hero
 from osrs_cardgame.engine.minion import Minion
 
@@ -10,6 +11,10 @@ MAX_HAND_SIZE = 7
 MAX_BOARD_SIZE = 5
 MAX_PRAYER = 10
 FATIGUE_DAMAGE = 2
+
+
+class IllegalPlayError(Exception):
+    """Raised when a player tries to do something the rules don't allow."""
 
 
 @dataclass(kw_only=True)
@@ -55,3 +60,45 @@ class Player:
 
         for minion in self.board:
             minion.can_attack = True
+
+    def play_card(self, index: int, target: Damageable | None = None) -> None:
+        """Play the card at `index` in the hand and pay its cost in prayer.
+
+        A minion card is put on the board. A spell card applies its effect:
+        DealDamage hits `target`, Heal always heals this player's own hero.
+        Raises IllegalPlayError, and changes nothing, if the play is not allowed.
+        """
+        if not 0 <= index < len(self.hand):
+            raise IllegalPlayError(f"No card at position {index} in hand")
+        card = self.hand[index]
+        if card.cost > self.prayer:
+            raise IllegalPlayError(
+                f"{card.name} costs {card.cost} prayer, but you only have {self.prayer}"
+            )
+
+        match card:
+            case MinionCard():
+                if len(self.board) >= MAX_BOARD_SIZE:
+                    raise IllegalPlayError(f"Board is full ({MAX_BOARD_SIZE} minions)")
+                self.board.append(Minion(card=card))
+            case SpellCard(effect=DealDamage() as effect):
+                if target is None:
+                    raise IllegalPlayError(f"{card.name} needs a target")
+                effect.apply(target)
+            case SpellCard(effect=Heal() as effect):
+                effect.apply(self.hero)
+            case _:
+                raise TypeError(f"Unknown card type: {card!r}")
+
+        # Only pay once we know the play was legal
+        self.prayer -= card.cost
+        self.hand.pop(index)
+
+    def remove_dead_minions(self) -> None:
+        """Remove every dead minion from the board"""
+        alive: list[Minion] = []
+
+        for minion in self.board:
+            if not minion.is_dead:
+                alive.append(minion)
+        self.board = alive

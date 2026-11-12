@@ -154,3 +154,21 @@ def test_no_actions_after_the_game_is_over() -> None:
         game.attack(0)
     with pytest.raises(IllegalPlayError):
         game.play_card(0)
+
+
+def test_minion_has_summoning_sickness_when_played() -> None:
+    game = make_game()
+    game.start()
+
+    game.current_player.hand = [GOBLIN]
+    game.play_card(0)
+
+    with pytest.raises(IllegalPlayError):
+        game.attack(0)
+    game.end_turn()
+
+    game.end_turn()
+
+    game.attack(0)
+
+    assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS - 1

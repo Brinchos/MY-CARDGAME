@@ -1,10 +1,12 @@
 """Tests for the game: turns, actions between players and winning."""
 
+import random
+
 import pytest
 
 from osrs_cardgame.engine.cards import Card, MinionCard, SpellCard
 from osrs_cardgame.engine.effects import DealDamage
-from osrs_cardgame.engine.game import Game
+from osrs_cardgame.engine.game import Game, new_game
 from osrs_cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
 from osrs_cardgame.engine.minion import Minion
 from osrs_cardgame.engine.player import IllegalPlayError, Player
@@ -172,3 +174,22 @@ def test_minion_has_summoning_sickness_when_played() -> None:
     game.attack(0)
 
     assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS - 1
+
+
+def test_both_player_has_a_deck_and_a_hand_when_game_starts() -> None:
+    game = new_game(random.Random(1))
+
+    first, second = game.players
+
+    player1_hand = first.hand
+    player1_deck = first.deck
+
+    player2_hand = second.hand
+    player2_deck = second.deck
+
+    assert len(player1_hand) == 4
+    assert len(player1_deck) == 16
+    assert len(player2_hand) == 4
+    assert len(player2_deck) == 16
+    assert player1_hand is not player2_hand
+    assert player1_deck is not player2_deck

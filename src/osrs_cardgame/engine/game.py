@@ -1,8 +1,10 @@
 """The game: two players taking turns until one hero dies."""
 
+import random
 from dataclasses import dataclass
 
 from osrs_cardgame.engine import combat
+from osrs_cardgame.engine.decks import build_starter_deck
 from osrs_cardgame.engine.heroes import Hero
 from osrs_cardgame.engine.minion import Minion
 from osrs_cardgame.engine.player import IllegalPlayError, Player
@@ -103,3 +105,17 @@ def _minion_at(board: list[Minion], index: int) -> Minion:
     if not 0 <= index < len(board):
         raise IllegalPlayError(f"No minion at position {index}")
     return board[index]
+
+
+def new_game(rng: random.Random) -> Game:
+    """Create a new game of two players, each with their own deck and start the game."""
+    game = Game(
+        players=(
+            Player(hero=Hero(name="Tureal"), deck=build_starter_deck(rng)),
+            Player(hero=Hero(name="Wise Old Man"), deck=build_starter_deck(rng)),
+        )
+    )
+
+    game.start()
+
+    return game

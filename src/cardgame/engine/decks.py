@@ -2,8 +2,8 @@
 
 import random
 
-from osrs_cardgame.engine.cards import Card, MinionCard, SpellCard
-from osrs_cardgame.engine.effects import DealDamage, Heal
+from cardgame.engine.cards import Card, MinionCard, SpellCard
+from cardgame.engine.effects import DealDamage, Heal
 
 GOBLIN = MinionCard(name="Goblin", cost=1, attack=1, health=2)
 AL_KHARID_WARRIOR = MinionCard(name="Al Kharid Warrior", cost=2, attack=3, health=2)

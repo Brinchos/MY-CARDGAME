@@ -1,8 +1,8 @@
 """Combat: minions attacking enemy minions or heroes."""
 
-from osrs_cardgame.engine.heroes import Hero
-from osrs_cardgame.engine.minion import Minion
-from osrs_cardgame.engine.player import IllegalPlayError
+from cardgame.engine.heroes import Hero
+from cardgame.engine.minion import Minion
+from cardgame.engine.player import IllegalPlayError
 
 
 def attack(attacker: Minion, target: Minion | Hero) -> None:

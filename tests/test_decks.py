@@ -3,7 +3,7 @@
 import random
 from collections import Counter
 
-from osrs_cardgame.engine.decks import STARTER_DECK, build_starter_deck
+from cardgame.engine.decks import STARTER_DECK, build_starter_deck
 
 
 def test_starter_deck_has_20_cards() -> None:

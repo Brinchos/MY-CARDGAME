@@ -4,12 +4,12 @@ import random
 
 import pytest
 
-from osrs_cardgame.engine.cards import Card, MinionCard, SpellCard
-from osrs_cardgame.engine.effects import DealDamage
-from osrs_cardgame.engine.game import Game, new_game
-from osrs_cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
-from osrs_cardgame.engine.minion import Minion
-from osrs_cardgame.engine.player import IllegalPlayError, Player
+from cardgame.engine.cards import Card, MinionCard, SpellCard
+from cardgame.engine.effects import DealDamage
+from cardgame.engine.game import Game, new_game
+from cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
+from cardgame.engine.minion import Minion
+from cardgame.engine.player import IllegalPlayError, Player
 
 GOBLIN = MinionCard(name="Goblin", cost=1, attack=1, health=2)
 HILL_GIANT = MinionCard(name="Hill Giant", cost=4, attack=3, health=5)

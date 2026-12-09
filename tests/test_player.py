@@ -2,11 +2,11 @@
 
 import pytest
 
-from osrs_cardgame.engine.cards import Card, MinionCard, SpellCard
-from osrs_cardgame.engine.effects import DealDamage, Heal
-from osrs_cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
-from osrs_cardgame.engine.minion import Minion
-from osrs_cardgame.engine.player import (
+from cardgame.engine.cards import Card, MinionCard, SpellCard
+from cardgame.engine.effects import DealDamage, Heal
+from cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
+from cardgame.engine.minion import Minion
+from cardgame.engine.player import (
     FATIGUE_DAMAGE,
     MAX_BOARD_SIZE,
     MAX_HAND_SIZE,

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from osrs_cardgame.engine.cards import MinionCard
+from cardgame.engine.cards import MinionCard
 
 
 @dataclass(kw_only=True)

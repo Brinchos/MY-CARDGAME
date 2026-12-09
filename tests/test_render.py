@@ -1,18 +1,18 @@
 """Tests for turning the game state into text."""
 
-from osrs_cardgame.console.render import (
+from cardgame.console.render import (
     format_board,
     format_card,
     format_effect,
     format_minion,
     render_game,
 )
-from osrs_cardgame.engine.decks import GOBLIN, HILL_GIANT, SHARK, WIND_STRIKE
-from osrs_cardgame.engine.effects import DealDamage, Heal
-from osrs_cardgame.engine.game import Game
-from osrs_cardgame.engine.heroes import Hero
-from osrs_cardgame.engine.minion import Minion
-from osrs_cardgame.engine.player import Player
+from cardgame.engine.decks import GOBLIN, HILL_GIANT, SHARK, WIND_STRIKE
+from cardgame.engine.effects import DealDamage, Heal
+from cardgame.engine.game import Game
+from cardgame.engine.heroes import Hero
+from cardgame.engine.minion import Minion
+from cardgame.engine.player import Player
 
 
 def make_game() -> Game:

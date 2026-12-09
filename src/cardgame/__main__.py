@@ -1,9 +1,9 @@
-"""Entry point, run with `uv run osrs-cardgame` or `python -m osrs_cardgame`."""
+"""Entry point, run with `uv run cardgame` or `python -m cardgame`."""
 
 import random
 
-from osrs_cardgame.console.loop import run
-from osrs_cardgame.engine.game import new_game
+from cardgame.console.loop import run
+from cardgame.engine.game import new_game
 
 
 def main() -> None:

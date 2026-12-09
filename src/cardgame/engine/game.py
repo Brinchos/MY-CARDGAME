@@ -3,11 +3,11 @@
 import random
 from dataclasses import dataclass
 
-from osrs_cardgame.engine import combat
-from osrs_cardgame.engine.decks import build_starter_deck
-from osrs_cardgame.engine.heroes import Hero
-from osrs_cardgame.engine.minion import Minion
-from osrs_cardgame.engine.player import IllegalPlayError, Player
+from cardgame.engine import combat
+from cardgame.engine.decks import build_starter_deck
+from cardgame.engine.heroes import Hero
+from cardgame.engine.minion import Minion
+from cardgame.engine.player import IllegalPlayError, Player
 
 FIRST_PLAYER_START_CARDS = 3
 SECOND_PLAYER_START_CARDS = 4

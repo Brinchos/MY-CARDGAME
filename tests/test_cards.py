@@ -4,9 +4,9 @@ import dataclasses
 
 import pytest
 
-from osrs_cardgame.engine.cards import MinionCard, SpellCard
-from osrs_cardgame.engine.effects import DealDamage, Heal
-from osrs_cardgame.engine.heroes import Hero
+from cardgame.engine.cards import MinionCard, SpellCard
+from cardgame.engine.effects import DealDamage, Heal
+from cardgame.engine.heroes import Hero
 
 
 def make_goblin() -> MinionCard:

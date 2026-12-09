@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass, field
 
-from osrs_cardgame.engine.cards import Card, MinionCard, SpellCard
-from osrs_cardgame.engine.effects import Damageable, DealDamage, Heal
-from osrs_cardgame.engine.heroes import Hero
-from osrs_cardgame.engine.minion import Minion
+from cardgame.engine.cards import Card, MinionCard, SpellCard
+from cardgame.engine.effects import Damageable, DealDamage, Heal
+from cardgame.engine.heroes import Hero
+from cardgame.engine.minion import Minion
 
 MAX_HAND_SIZE = 7
 MAX_BOARD_SIZE = 5

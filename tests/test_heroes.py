@@ -2,7 +2,7 @@
 
 import pytest
 
-from osrs_cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
+from cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
 
 
 def make_hero() -> Hero:

@@ -2,8 +2,8 @@
 
 import pytest
 
-from osrs_cardgame.engine.cards import MinionCard
-from osrs_cardgame.engine.minion import Minion
+from cardgame.engine.cards import MinionCard
+from cardgame.engine.minion import Minion
 
 
 def make_hill_giant() -> Minion:

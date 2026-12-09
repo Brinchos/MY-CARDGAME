@@ -2,10 +2,10 @@
 
 from typing import assert_never
 
-from osrs_cardgame.engine.cards import Card, MinionCard, SpellCard
-from osrs_cardgame.engine.effects import DealDamage, Effect, Heal
-from osrs_cardgame.engine.game import Game
-from osrs_cardgame.engine.minion import Minion
+from cardgame.engine.cards import Card, MinionCard, SpellCard
+from cardgame.engine.effects import DealDamage, Effect, Heal
+from cardgame.engine.game import Game
+from cardgame.engine.minion import Minion
 
 
 def format_effect(effect: Effect) -> str:

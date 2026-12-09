@@ -4,7 +4,7 @@ import io
 
 import pytest
 
-from osrs_cardgame.__main__ import main
+from cardgame.__main__ import main
 
 
 def test_main_runs(

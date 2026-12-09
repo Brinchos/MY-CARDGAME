@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import assert_never
 
-from osrs_cardgame.console.commands import (
+from cardgame.console.commands import (
     Attack,
     CommandError,
     EndTurn,
@@ -12,9 +12,9 @@ from osrs_cardgame.console.commands import (
     Quit,
     parse_command,
 )
-from osrs_cardgame.console.render import render_game
-from osrs_cardgame.engine.game import Game
-from osrs_cardgame.engine.player import IllegalPlayError
+from cardgame.console.render import render_game
+from cardgame.engine.game import Game
+from cardgame.engine.player import IllegalPlayError
 
 HELP = """Commands:
   play <card> [minion]      play a card; spells hit the enemy minion, or the hero

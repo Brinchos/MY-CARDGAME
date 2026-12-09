@@ -2,7 +2,7 @@
 
 import pytest
 
-from osrs_cardgame.console.commands import (
+from cardgame.console.commands import (
     Attack,
     Command,
     CommandError,

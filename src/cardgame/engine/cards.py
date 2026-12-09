@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from osrs_cardgame.engine.effects import Effect
+from cardgame.engine.effects import Effect
 
 MAX_COST = 10
 

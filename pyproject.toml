@@ -1,5 +1,5 @@
 [project]
-name = "osrs-cardgame"
+name = "cardgame"
 version = "0.1.0"
 description = "A simplified Hearthstone-inspired card game with an Old School RuneScape theme."
 readme = "README.md"
@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 dependencies = []
 
 [project.scripts]
-osrs-cardgame = "osrs_cardgame.__main__:main"
+cardgame = "cardgame.__main__:main"
 
 [build-system]
 requires = ["uv_build>=0.8.0"]

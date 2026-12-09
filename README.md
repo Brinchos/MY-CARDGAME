@@ -14,7 +14,7 @@ Built as a learning project in Python. See [RULES.md](RULES.md) for the game rul
 
 ```sh
 uv sync              # create .venv and install dependencies
-uv run osrs-cardgame # play the game
+uv run cardgame # play the game
 ```
 
 ## Development

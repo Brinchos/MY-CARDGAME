@@ -121,9 +121,30 @@ def test_spell_that_kills_minion_removes_it() -> None:
     goblin = Minion(card=GOBLIN)
     game.opponent.board = [goblin]
 
-    game.play_card(0, target=goblin)
+    game.play_card(0, target_index=0)
 
     assert game.opponent.board == []
+
+
+def test_spell_without_target_index_hits_enemy_hero() -> None:
+    game = make_game()
+    game.current_player.hand = [WIND_STRIKE]
+    game.current_player.prayer = 1
+
+    game.play_card(0)
+
+    assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS - 2
+
+
+def test_spell_with_invalid_target_index_is_not_allowed() -> None:
+    game = make_game()
+    game.current_player.hand = [WIND_STRIKE]
+    game.current_player.prayer = 1
+
+    with pytest.raises(IllegalPlayError):
+        game.play_card(0, target_index=0)
+
+    assert game.current_player.hand == [WIND_STRIKE]
 
 
 def test_killing_enemy_hero_wins_the_game() -> None:

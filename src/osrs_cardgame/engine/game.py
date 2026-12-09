@@ -52,9 +52,14 @@ class Game:
             second.draw_card()
         first.start_turn()
 
-    def play_card(self, hand_index: int, target: Minion | Hero | None = None) -> None:
-        """Let the current player play the card at `hand_index` in their hand."""
+    def play_card(self, hand_index: int, target_index: int | None = None) -> None:
+        """Let the current player play the card at `hand_index` in their hand.
+
+        `target_index` is only used by spells that need a target: it points into
+        the opponent's board, or is None to target the enemy hero.
+        """
         self._check_not_over()
+        target = self._enemy_target(target_index)
         self.current_player.play_card(hand_index, target)
         self._resolve_deaths()
 
@@ -66,13 +71,7 @@ class Game:
         """
         self._check_not_over()
         attacker = _minion_at(self.current_player.board, attacker_index)
-        target: Minion | Hero
-        if target_index is None:
-            target = self.opponent.hero
-        else:
-            target = _minion_at(self.opponent.board, target_index)
-
-        combat.attack(attacker, target)
+        combat.attack(attacker, self._enemy_target(target_index))
         self._resolve_deaths()
 
     def end_turn(self) -> None:
@@ -82,6 +81,12 @@ class Game:
         self.current_player.start_turn()
         # Fatigue damage at turn start can kill a hero
         self._resolve_deaths()
+
+    def _enemy_target(self, target_index: int | None) -> Minion | Hero:
+        """Return the enemy minion at `target_index`, or the enemy hero if None."""
+        if target_index is None:
+            return self.opponent.hero
+        return _minion_at(self.opponent.board, target_index)
 
     def _check_not_over(self) -> None:
         """Raise IllegalPlayError if the game has already been won."""

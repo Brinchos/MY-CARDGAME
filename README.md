@@ -1,4 +1,4 @@
-# OSRS Cardgame
+# Cardgame
 
 A simplified, Hearthstone-inspired card game in the terminal with an Old School RuneScape theme.
 Built as a learning project in Python. See [RULES.md](RULES.md) for the game rules.

@@ -26,3 +26,6 @@ assets/
 Thumbs.db
 
 # Note: uv.lock is intentionally NOT ignored - commit it so everyone gets the same versions.
+
+# Local AI working notes - not published
+CLAUDE.md

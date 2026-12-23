@@ -17,6 +17,11 @@
   --title-font: "Cinzel Decorative", "Cinzel", Georgia, serif;
   --name-font: "Cinzel", Georgia, serif;
   --text-font: "Crimson Text", Georgia, serif;
+
+  /* Card sizes. A card is 10em wide and 14em tall, so these font sizes decide
+     how big the cards are. They grow with the screen height, within limits. */
+  --hand-card-size: clamp(14px, 2vh, 20px);
+  --board-card-size: clamp(12px, 1.55vh, 17px);
 }
 
 * { box-sizing: border-box; }
@@ -37,7 +42,8 @@ html, body {
   position: relative;
   height: 100vh;
   display: grid;
-  grid-template-rows: 60px 1fr 40px 1fr 262px;
+  /* enemy hand, enemy row, divider, my row, my hand (a hand card + room to fan out) */
+  grid-template-rows: 60px 1fr 40px 1fr calc(var(--hand-card-size) * 14 + 56px);
   padding: 0 130px 0 24px;
   background:
     radial-gradient(ellipse at 50% 50%, rgba(255, 210, 120, 0.18), transparent 60%),
@@ -59,7 +65,7 @@ html, body {
   align-items: center;
   gap: 14px;
   height: 100%;
-  min-height: 180px;
+  min-height: 0;
   padding: 10px;
   border-radius: 18px;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.32));
@@ -243,7 +249,7 @@ html, body {
   text-align: center;
   font-family: var(--name-font);
   font-weight: 800;
-  font-size: 0.82em;
+  font-size: 0.9em;
   line-height: 1.15;
   color: var(--ink);
   background: linear-gradient(180deg, var(--parchment), var(--parchment-dark));
@@ -253,6 +259,11 @@ html, body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.card .name-banner.long-name {
+  font-size: 0.68em;
+  padding: 0.38em 0.1em;
 }
 
 .card .type-line {
@@ -267,12 +278,12 @@ html, body {
 }
 
 .card .text-box {
-  height: 4.2em;
+  height: 4.4em;
   padding: 0.3em 0.45em;
   display: grid;
   place-items: center;
   text-align: center;
-  font-size: 0.85em;
+  font-size: 0.95em;
   line-height: 1.15;
   background: linear-gradient(180deg, #fbf1d3, var(--parchment));
   border: 0.1em solid var(--gold-dark);
@@ -341,8 +352,8 @@ html, body {
 }
 
 .hand .card {
-  font-size: 13px;
-  margin: 0 3px;
+  font-size: var(--hand-card-size);
+  margin: 0 calc(3px - var(--overlap, 0px));
   transform: translateY(calc(var(--lift, 0) * 1px)) rotate(calc(var(--tilt, 0) * 1deg));
   transform-origin: 50% 120%;
 }
@@ -366,7 +377,7 @@ html, body {
 
 /* Board: smaller copies of the same card */
 
-.board .card { font-size: 11px; }
+.board .card { font-size: var(--board-card-size); }
 
 .board .card.ready {
   box-shadow: 0 0 0 0.2em var(--glow-ok), 0 0 1.2em var(--glow-ok), 0 0.4em 1em rgba(0,0,0,0.6);

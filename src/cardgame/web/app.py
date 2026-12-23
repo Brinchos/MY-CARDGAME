@@ -3,7 +3,6 @@
 import random
 import threading
 import webbrowser
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -16,13 +15,15 @@ from pydantic import BaseModel
 from cardgame.ai import choose_action
 from cardgame.console.render import format_action
 from cardgame.engine.actions import Action, Attack, EndTurn, Play
-from cardgame.engine.game import Game, new_game
+from cardgame.engine.game import new_game
 from cardgame.engine.player import IllegalPlayError
 from cardgame.web.views import Json, game_view
 
 STATIC_DIR = Path(__file__).parent / "static"
 # Optional local images (gitignored). The game works without them.
-ASSETS_DIR = Path(__file__).parents[3] / "assets"
+# This file is src/cardgame/web/app.py, so the repo root is 4 folders up.
+REPO_ROOT = Path(__file__).parent.parent.parent.parent
+ASSETS_DIR = REPO_ROOT / "assets"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 HOST = "127.0.0.1"
 PORT = 8000
@@ -55,12 +56,22 @@ class ActionRequest(BaseModel):
                 return EndTurn()
 
 
-@dataclass(kw_only=True)
 class Session:
     """The one game running on this local server."""
 
-    game: Game
-    ai_index: int | None
+    def __init__(self, rng: random.Random) -> None:
+        """Remember the random generator and start a first game against the AI."""
+        self.rng = rng
+        self.game = new_game(rng)
+        self.ai_index: int | None = 1
+
+    def start_new_game(self, vs_ai: bool) -> None:
+        """Throw away the current game and start a fresh one."""
+        self.game = new_game(self.rng)
+        if vs_ai:
+            self.ai_index = 1
+        else:
+            self.ai_index = None
 
     @property
     def viewer_index(self) -> int:
@@ -71,9 +82,9 @@ class Session:
 
     def view(self) -> Json:
         """The current game state for the browser."""
-        return game_view(self.game, self.viewer_index) | {
-            "vs_ai": self.ai_index is not None
-        }
+        view = game_view(self.game, self.viewer_index)
+        view["vs_ai"] = self.ai_index is not None
+        return view
 
     def run_ai(self) -> list[Json]:
         """Let the AI play until its turn ends. Returns one step per AI action.
@@ -92,18 +103,22 @@ class Session:
 
 def create_app(rng: random.Random | None = None) -> FastAPI:
     """Build the FastAPI app. Tests pass a seeded `rng` to get the same game."""
+    if rng is None:
+        rng = random.Random()
     app = FastAPI(title="Cardgame")
-    game_rng = rng or random.Random()
-    session = Session(game=new_game(game_rng), ai_index=1)
+    session = Session(rng)
+
+    # The route functions below are defined inside create_app, so each app
+    # (one per test) gets its own `session`.
 
     @app.post("/api/new-game")
     def start_new_game(request: NewGameRequest) -> Json:
         """Throw away the current game and start a fresh one."""
-        nonlocal session
-        session = Session(
-            game=new_game(game_rng), ai_index=1 if request.vs_ai else None
-        )
-        return session.view() | {"after_action": session.view(), "ai_steps": []}
+        session.start_new_game(request.vs_ai)
+        response = session.view()
+        response["after_action"] = session.view()
+        response["ai_steps"] = []
+        return response
 
     @app.get("/api/state")
     def get_state() -> Json:
@@ -116,22 +131,29 @@ def create_app(rng: random.Random | None = None) -> FastAPI:
         try:
             session.game.perform(request.to_action())
         except (IllegalPlayError, IndexError) as error:
-            raise HTTPException(status_code=400, detail=str(error)) from None
+            # 400 Bad Request: the browser shows the message to the player.
+            # "from error" keeps the original error attached, for debugging.
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
         after_action = session.view()
         ai_steps = session.run_ai()
-        return session.view() | {"after_action": after_action, "ai_steps": ai_steps}
+
+        response = session.view()
+        response["after_action"] = after_action
+        response["ai_steps"] = ai_steps
+        return response
 
     @app.get("/api/images")
     def card_images() -> dict[str, str]:
         """Map card slugs (e.g. 'hill_giant') to local images in assets/cards/."""
+        images: dict[str, str] = {}
         cards_dir = ASSETS_DIR / "cards"
         if not cards_dir.is_dir():
-            return {}
-        return {
-            path.stem: f"/assets/cards/{path.name}"
-            for path in sorted(cards_dir.iterdir())
-            if path.suffix.lower() in IMAGE_SUFFIXES
-        }
+            return images
+        for path in sorted(cards_dir.iterdir()):
+            if path.suffix.lower() in IMAGE_SUFFIXES:
+                images[path.stem] = f"/assets/cards/{path.name}"
+        return images
 
     @app.get("/")
     def index() -> FileResponse:

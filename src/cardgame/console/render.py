@@ -59,7 +59,10 @@ def format_board(board: list[Minion]) -> str:
     """List the minions on a board with their positions, or '(empty)'."""
     if not board:
         return "(empty)"
-    return "  ".join(f"[{i}] {format_minion(m)}" for i, m in enumerate(board))
+    parts: list[str] = []
+    for index, minion in enumerate(board):
+        parts.append(f"[{index}] {format_minion(minion)}")
+    return "  ".join(parts)
 
 
 def format_action(action: Action, game: Game) -> str:
@@ -68,29 +71,32 @@ def format_action(action: Action, game: Game) -> str:
     Call it before performing the action, while the cards are still where it says.
     """
     me = game.current_player
-    enemy = game.opponent
-
-    def target_name(target_index: int | None) -> str:
-        """Name of the enemy minion at `target_index`, or the enemy hero."""
-        if target_index is None or not 0 <= target_index < len(enemy.board):
-            return enemy.hero.name
-        return enemy.board[target_index].name
 
     match action:
         case Play(hand_index=hand_index, target_index=target_index):
             card = me.hand[hand_index]
             if isinstance(card, SpellCard) and isinstance(card.effect, DealDamage):
-                return (
-                    f"{me.hero.name} casts {card.name} on {target_name(target_index)}"
-                )
+                target = _enemy_target_name(game, target_index)
+                return f"{me.hero.name} casts {card.name} on {target}"
             return f"{me.hero.name} plays {card.name}"
         case Attack(attacker_index=attacker_index, target_index=target_index):
             attacker = me.board[attacker_index].name
-            return f"{attacker} attacks {target_name(target_index)}"
+            target = _enemy_target_name(game, target_index)
+            return f"{attacker} attacks {target}"
         case EndTurn():
             return f"{me.hero.name} ends the turn"
         case _:
             assert_never(action)
+
+
+def _enemy_target_name(game: Game, target_index: int | None) -> str:
+    """Name of the enemy minion at `target_index`, or of the enemy hero if None."""
+    enemy = game.opponent
+    if target_index is None:
+        return enemy.hero.name
+    if target_index < 0 or target_index >= len(enemy.board):
+        return enemy.hero.name
+    return enemy.board[target_index].name
 
 
 def render_game(game: Game) -> str:

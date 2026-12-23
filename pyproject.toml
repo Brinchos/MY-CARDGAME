@@ -33,6 +33,9 @@ target-version = "py312"
 # E/F: pycodestyle + pyflakes, I: import sorting, UP: modern Python syntax,
 # B: common bugs, SIM: simplifications
 select = ["E", "F", "I", "UP", "B", "SIM"]
+# Readability over brevity: allow explicit for-loops and nested ifs instead of
+# any()/all(), merged conditions and one-line ternaries.
+ignore = ["SIM102", "SIM108", "SIM110"]
 
 [tool.mypy]
 python_version = "3.12"

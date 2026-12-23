@@ -3,6 +3,7 @@
 // and sends the player's clicks back as actions.
 
 const AI_STEP_DELAY_MS = 1100;
+const MAX_BOARD_SIZE = 5;
 
 // Shown in the art window when there is no image in assets/cards/
 const CARD_ART = {
@@ -13,6 +14,9 @@ const CARD_ART = {
   "Wind Strike": "🌪️",
   "Shark": "🦈",
 };
+const DEFAULT_ART = "✨";
+// Names longer than this get a smaller font, so they fit on the card
+const LONG_NAME_LENGTH = 13;
 
 // Cosmetic only: shown on cards that have no rules text
 const FLAVOR = {
@@ -21,26 +25,44 @@ const FLAVOR = {
   "Barbarian": "Fights for glory. And loot.",
 };
 
+// Everything the page needs to remember between clicks
 const ui = {
   game: null,        // the latest state from the server
-  selected: null,    // {kind: "play" | "attack", index, targets} while aiming
+  selected: null,    // while aiming: {kind: "play" or "attack", index, targets}
   busy: false,       // true while waiting for the server or replaying the AI
   images: {},        // card slug -> image url
-  viewerName: null,  // hot-seat: whose eyes we are looking through
+  viewerName: null,  // hot-seat: the hero whose side we are looking at
 };
 
-const $ = (id) => document.getElementById(id);
+function getById(id) {
+  return document.getElementById(id);
+}
 
 // ---------- Talking to the server ----------
 
-async function api(path, body) {
-  const options = body === undefined
-    ? {}
-    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-  const response = await fetch(path, options);
+async function getJson(path) {
+  const response = await fetch(path);
+  return await readResponse(response);
+}
+
+async function postJson(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return await readResponse(response);
+}
+
+async function readResponse(response) {
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : "That is not allowed");
+    // The server explains illegal moves in "detail"
+    let message = "That is not allowed";
+    if (typeof data.detail === "string") {
+      message = data.detail;
+    }
+    throw new Error(message);
   }
   return data;
 }
@@ -48,292 +70,500 @@ async function api(path, body) {
 async function startGame(vsAi) {
   hideOverlay();
   ui.viewerName = null;
-  const data = await api("/api/new-game", { vs_ai: vsAi });
-  applyState(data, { animate: false });
-  showBanner(data.my_turn ? "Your turn" : `${data.enemy.name}'s turn`);
+  const data = await postJson("/api/new-game", { vs_ai: vsAi });
+  showState(data, false);
+  if (data.my_turn) {
+    showBanner("Your turn");
+  } else {
+    showBanner(data.enemy.name + "'s turn");
+  }
 }
 
 async function sendAction(action) {
   ui.busy = true;
   clearSelection();
   render();
+
+  let data;
   try {
-    const data = await api("/api/action", action);
-    applyState(data.after_action);
-    if (data.ai_steps.length > 0) {
-      showBanner(`${data.enemy.name}'s turn`);
-      await sleep(AI_STEP_DELAY_MS * 0.6);
-    }
-    for (const step of data.ai_steps) {
-      showBanner(step.text);
-      await sleep(AI_STEP_DELAY_MS * 0.35);
-      applyState(step.state);
-      await sleep(AI_STEP_DELAY_MS * 0.65);
-    }
-    ui.busy = false;
-    applyState(data);
-    if (data.ai_steps.length > 0 && !data.winner) showBanner("Your turn");
+    data = await postJson("/api/action", action);
   } catch (error) {
     ui.busy = false;
     toast(error.message);
     render();
+    return;
+  }
+
+  // First show the result of the player's own action
+  showState(data.after_action, true);
+
+  // Then replay the AI's turn one step at a time, so it can be followed
+  if (data.ai_steps.length > 0) {
+    showBanner(data.enemy.name + "'s turn");
+    await sleep(AI_STEP_DELAY_MS * 0.6);
+  }
+  for (const step of data.ai_steps) {
+    showBanner(step.text);
+    await sleep(AI_STEP_DELAY_MS * 0.35);
+    showState(step.state, true);
+    await sleep(AI_STEP_DELAY_MS * 0.65);
+  }
+
+  ui.busy = false;
+  showState(data, true);
+  if (data.ai_steps.length > 0 && !data.winner) {
+    showBanner("Your turn");
   }
 }
 
-// ---------- State changes and their effects ----------
+// ---------- Showing a new state ----------
 
-function applyState(next, { animate = true } = {}) {
-  const prev = ui.game;
-  ui.game = next;
-  if (animate && prev) {
-    // Remember what changed, then show it after the new DOM exists
-    const effects = diffEffects(prev, next);
-    render(effects.summoned);
-    effects.floats.forEach(([selector, amount]) => floatNumber(selector, amount));
+function showState(newState, animate) {
+  const oldState = ui.game;
+  ui.game = newState;
+
+  if (animate && oldState !== null) {
+    const changes = findChanges(oldState, newState);
+    render(changes.summoned);
+    // The numbers are placed on top of the new cards, so render first
+    for (const change of changes.healthChanges) {
+      floatNumber(change.selector, change.amount);
+    }
   } else {
-    render();
+    render([]);
   }
 
-  if (next.winner) {
-    showGameOver(next);
-  } else if (!next.vs_ai && next.my_turn && ui.viewerName && ui.viewerName !== next.you.name) {
-    showPassDevice(next.you.name);
+  if (newState.winner) {
+    showGameOver(newState);
+  } else if (isNewHotSeatPlayer(newState)) {
+    showPassDevice(newState.you.name);
   }
-  ui.viewerName = next.you.name;
+  ui.viewerName = newState.you.name;
 }
 
-function diffEffects(prev, next) {
-  const floats = [];
-  const summoned = new Set();
-  // In hot-seat the "you" side flips, so only compare when it is the same hero
-  if (prev.you.name !== next.you.name) return { floats, summoned };
+function isNewHotSeatPlayer(state) {
+  if (state.vs_ai || !state.my_turn) {
+    return false;
+  }
+  return ui.viewerName !== null && ui.viewerName !== state.you.name;
+}
+
+// Compares two states and returns what to animate:
+// - healthChanges: a list of {selector, amount} for hitpoints that went up or down
+// - summoned: a list of "side:index" strings for minions that were just played
+function findChanges(oldState, newState) {
+  const healthChanges = [];
+  const summoned = [];
+
+  // In hot-seat the "you" side flips between players, so don't compare then
+  if (oldState.you.name !== newState.you.name) {
+    return { healthChanges, summoned };
+  }
 
   for (const side of ["you", "enemy"]) {
-    const heroDelta = next[side].hitpoints - prev[side].hitpoints;
-    if (heroDelta) floats.push([heroSelector(side), heroDelta]);
+    const heroChange = newState[side].hitpoints - oldState[side].hitpoints;
+    if (heroChange !== 0) {
+      healthChanges.push({ selector: heroSelector(side), amount: heroChange });
+    }
 
-    const before = prev[side].board;
-    const after = next[side].board;
-    if (after.length > before.length) {
+    const boardBefore = oldState[side].board;
+    const boardAfter = newState[side].board;
+    if (boardAfter.length > boardBefore.length) {
       // A played minion is always put at the end of the board
-      summoned.add(`${side}:${after.length - 1}`);
-    } else if (after.length === before.length) {
-      after.forEach((minion, i) => {
-        const delta = minion.health - before[i].health;
-        if (delta) floats.push([minionSelector(side, i), delta]);
-      });
+      summoned.push(side + ":" + (boardAfter.length - 1));
+    } else if (boardAfter.length === boardBefore.length) {
+      for (let i = 0; i < boardAfter.length; i++) {
+        const change = boardAfter[i].health - boardBefore[i].health;
+        if (change !== 0) {
+          healthChanges.push({ selector: minionSelector(side, i), amount: change });
+        }
+      }
     }
   }
-  return { floats, summoned };
+  return { healthChanges, summoned };
 }
 
-// ---------- Rendering ----------
+// ---------- Drawing the page ----------
 
-function render(summoned = new Set()) {
+// `summoned` lists the minions that should play the "just summoned" animation
+function render(summoned = []) {
   const game = ui.game;
-  if (!game) return;
+  if (game === null) {
+    return;
+  }
   const aiming = ui.selected !== null;
   document.body.classList.toggle("aiming", aiming);
 
-  $("enemy-hand").innerHTML = "<div class='card-back'></div>".repeat(game.enemy.hand_size);
-  $("enemy-hero").innerHTML = heroHTML(game.enemy, "enemy");
-  $("my-hero").innerHTML = heroHTML(game.you, "you");
+  getById("enemy-hand").innerHTML = enemyHandHTML(game.enemy.hand_size);
+  getById("enemy-hero").innerHTML = heroHTML(game.enemy, "enemy");
+  getById("my-hero").innerHTML = heroHTML(game.you, "you");
+  getById("enemy-board").innerHTML = boardHTML(game.enemy.board, "enemy", summoned);
+  getById("my-board").innerHTML = boardHTML(game.you.board, "you", summoned);
+  getById("my-hand").innerHTML = handHTML(game.you.hand);
 
-  $("enemy-board").innerHTML = game.enemy.board
-    .map((m, i) => minionHTML(m, "enemy-board", i, summoned.has(`enemy:${i}`)))
-    .join("");
-  $("my-board").innerHTML = game.you.board
-    .map((m, i) => minionHTML(m, "my-board", i, summoned.has(`you:${i}`)))
-    .join("");
+  const endTurnButton = getById("end-turn");
+  const canEndTurn = game.my_turn && !ui.busy && !game.winner;
+  endTurnButton.disabled = !canEndTurn;
+  // Make the button glow when there is nothing else to do
+  endTurnButton.classList.toggle("nothing-left", canEndTurn && !hasAnythingToDo(game));
 
-  const hand = game.you.hand;
-  $("my-hand").innerHTML = hand.map((card, i) => handCardHTML(card, i, hand.length)).join("");
-
-  const endTurn = $("end-turn");
-  endTurn.disabled = !game.my_turn || ui.busy || !!game.winner;
-  endTurn.classList.toggle("nothing-left", game.my_turn && !ui.busy && !anythingToDo(game));
-
-  if (!aiming) hideArrow();
+  if (!aiming) {
+    hideArrow();
+  }
 }
 
-function anythingToDo(game) {
-  return game.you.hand.some((c) => c.targets.length > 0)
-    || game.you.board.some((m) => m.targets.length > 0);
+function hasAnythingToDo(game) {
+  for (const card of game.you.hand) {
+    if (card.targets.length > 0) {
+      return true;
+    }
+  }
+  for (const minion of game.you.board) {
+    if (minion.targets.length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function enemyHandHTML(handSize) {
+  let html = "";
+  for (let i = 0; i < handSize; i++) {
+    html += "<div class='card-back'></div>";
+  }
+  return html;
 }
 
 function heroHTML(hero, side) {
-  const zone = side === "enemy" ? "enemy-hero" : "my-hero";
-  const isTarget = side === "enemy" && isTargetIndex(null);
-  const gems = Array.from({ length: hero.max_prayer }, (_, i) =>
-    `<div class="gem ${i < hero.prayer ? "full" : ""}"></div>`).join("");
-  const counts = side === "enemy"
-    ? `📜 Deck ${hero.deck_size} · ✋ Hand ${hero.hand_size}`
-    : `📜 Deck ${hero.deck_size}`;
+  let zone = "my-hero";
+  let portrait = "🧝";
+  let counts = "📜 Deck " + hero.deck_size;
+  let targetClass = "";
+  if (side === "enemy") {
+    zone = "enemy-hero";
+    portrait = "🧙";
+    counts = "📜 Deck " + hero.deck_size + " · ✋ Hand " + hero.hand_size;
+    if (isTarget(null)) {
+      targetClass = "target";
+    }
+  }
+
+  let lowClass = "";
+  if (hero.hitpoints <= 5) {
+    lowClass = "low";
+  }
+
+  // One diamond per prayer point: filled if it can still be spent this turn
+  let gems = "";
+  for (let i = 0; i < hero.max_prayer; i++) {
+    if (i < hero.prayer) {
+      gems += "<div class='gem full'></div>";
+    } else {
+      gems += "<div class='gem'></div>";
+    }
+  }
+
   return `
-    <div class="hero ${isTarget ? "target" : ""}" data-zone="${zone}" title="${esc(hero.name)}">
-      ${side === "enemy" ? "🧙" : "🧝"}
-      <div class="hp ${hero.hitpoints <= 5 ? "low" : ""}">${hero.hitpoints}</div>
+    <div class="hero ${targetClass}" data-zone="${zone}" title="${escapeHTML(hero.name)}">
+      ${portrait}
+      <div class="hp ${lowClass}">${hero.hitpoints}</div>
     </div>
     <div class="hero-info">
-      <div class="hero-name">${esc(hero.name)}</div>
+      <div class="hero-name">${escapeHTML(hero.name)}</div>
       <div class="prayer">${gems}</div>
       <div class="prayer-text">🙏 Prayer ${hero.prayer}/${hero.max_prayer}</div>
       <div class="counts">${counts}</div>
     </div>`;
 }
 
+function boardHTML(board, side, summoned) {
+  let html = "";
+  for (let i = 0; i < board.length; i++) {
+    const justSummoned = summoned.includes(side + ":" + i);
+    html += minionHTML(board[i], side, i, justSummoned);
+  }
+  return html;
+}
+
+function minionHTML(minion, side, index, justSummoned) {
+  const mine = side === "you";
+  const classes = [];
+  if (minion.guard) {
+    classes.push("guard");
+  }
+  if (mine && ui.game.my_turn && !ui.busy && minion.targets.length > 0) {
+    classes.push("ready");
+  }
+  if (!mine && isTarget(index)) {
+    classes.push("target");
+  }
+  if (mine && isSelected("attack", index)) {
+    classes.push("selected");
+  }
+  if (justSummoned) {
+    classes.push("summoned");
+  }
+
+  let extras = "";
+  if (minion.guard) {
+    extras += `<div class="shield" title="Guard">🛡️</div>`;
+  }
+  if (mine && !minion.can_attack) {
+    extras += `<div class="zzz" title="Can't attack this turn">z<sup>z</sup></div>`;
+  }
+
+  let zone = "enemy-board";
+  if (mine) {
+    zone = "my-board";
+  }
+  return cardHTML(minion, zone, index, classes, "", extras);
+}
+
+function handHTML(hand) {
+  let html = "";
+  for (let i = 0; i < hand.length; i++) {
+    html += handCardHTML(hand[i], i, hand.length);
+  }
+  return html;
+}
+
 function handCardHTML(card, index, handSize) {
-  const playable = ui.game.my_turn && !ui.busy && card.targets.length > 0;
-  const selected = ui.selected?.kind === "play" && ui.selected.index === index;
-  // Fan the cards out like a hand of playing cards
-  const offset = index - (handSize - 1) / 2;
-  const style = `--tilt: ${offset * 3}; --lift: ${Math.abs(offset) * 4}`;
-  const classes = [playable ? "playable" : "unplayable", selected ? "selected" : ""];
-  return cardHTML(card, { zone: "hand", index, classes, style });
+  const classes = [];
+  if (ui.game.my_turn && !ui.busy && card.targets.length > 0) {
+    classes.push("playable");
+  } else {
+    classes.push("unplayable");
+  }
+  if (isSelected("play", index)) {
+    classes.push("selected");
+  }
+
+  // Fan the cards out like a hand of playing cards: the middle card is
+  // straight, the outer cards are tilted and a little lower.
+  const offsetFromMiddle = index - (handSize - 1) / 2;
+  const tilt = offsetFromMiddle * 3;
+  const lift = Math.abs(offsetFromMiddle) * 4;
+  // With many cards, let them overlap so they fit on the screen
+  const overlap = Math.max(0, handSize - 5) * 12;
+  const style = `--tilt: ${tilt}; --lift: ${lift}; --overlap: ${overlap}px`;
+
+  return cardHTML(card, "hand", index, classes, style, "");
 }
 
-function minionHTML(minion, zone, index, summoned) {
-  const mine = zone === "my-board";
-  const classes = [
-    minion.guard ? "guard" : "",
-    mine && ui.game.my_turn && !ui.busy && minion.targets.length > 0 ? "ready" : "",
-    !mine && isTargetIndex(index) ? "target" : "",
-    mine && ui.selected?.kind === "attack" && ui.selected.index === index ? "selected" : "",
-    summoned ? "summoned" : "",
-  ];
-  const extras = (minion.guard ? `<div class="shield" title="Guard">🛡️</div>` : "")
-    + (mine && !minion.can_attack ? `<div class="zzz" title="Can't attack this turn">z<sup>z</sup></div>` : "");
-  return cardHTML({ ...minion, kind: "minion" }, { zone, index, classes, extras });
-}
-
-function cardHTML(card, { zone, index, classes = [], style = "", extras = "" }) {
+// The same card layout is used in the hand and on the board
+function cardHTML(card, zone, index, classes, style, extras) {
   const isMinion = card.kind === "minion";
-  const damaged = isMinion && card.max_health !== undefined && card.health < card.max_health;
-  const stats = isMinion
-    ? `<div class="stat attack" title="Attack">${card.attack}</div>
-       <div class="stat health ${damaged ? "damaged" : ""}" title="Health">${card.health}</div>`
-    : "";
+  let typeClass = "spell-card";
+  let typeName = "Spell";
+  let stats = "";
+  if (isMinion) {
+    typeClass = "minion-card";
+    typeName = "Minion";
+    let healthClass = "";
+    // Cards in the hand have no max_health; minions on the board do
+    if (card.max_health !== undefined && card.health < card.max_health) {
+      healthClass = "damaged";
+    }
+    stats = `
+      <div class="stat attack" title="Attack">${card.attack}</div>
+      <div class="stat health ${healthClass}" title="Health">${card.health}</div>`;
+  }
+
+  let nameClass = "";
+  if (card.name.length > LONG_NAME_LENGTH) {
+    nameClass = "long-name";
+  }
+
   return `
-    <div class="card ${isMinion ? "minion-card" : "spell-card"} ${classes.join(" ")}"
+    <div class="card ${typeClass} ${classes.join(" ")}"
          data-zone="${zone}" data-index="${index}" style="${style}">
       <div class="cost" title="Prayer cost">${card.cost}</div>
       <div class="art">${artHTML(card.name)}</div>
-      <div class="name-banner">${esc(card.name)}</div>
-      <div class="type-line">${isMinion ? "Minion" : "Spell"}</div>
-      <div class="text-box">${textHTML(card)}</div>
+      <div class="name-banner ${nameClass}">${escapeHTML(card.name)}</div>
+      <div class="type-line">${typeName}</div>
+      <div class="text-box">${cardTextHTML(card)}</div>
       ${stats}
       ${extras}
     </div>`;
 }
 
-function artHTML(name) {
-  const image = ui.images[slug(name)];
-  if (image) return `<img src="${image}" alt="">`;
-  return `<span class="emoji">${CARD_ART[name] ?? "✨"}</span>`;
+function artHTML(cardName) {
+  const image = ui.images[slug(cardName)];
+  if (image) {
+    return `<img src="${image}" alt="">`;
+  }
+  let art = CARD_ART[cardName];
+  if (art === undefined) {
+    art = DEFAULT_ART;
+  }
+  return `<span class="emoji">${art}</span>`;
 }
 
-function textHTML(card) {
+// Rules text like "Passive: Guard" is shown with the trigger in bold.
+// Cards without rules text show their flavor text instead.
+function cardTextHTML(card) {
   if (card.text) {
-    // "Passive: Guard" -> bold trigger, line breaks between powers
-    return card.text
-      .split("\n")
-      .map((line) => esc(line).replace(/^([^:]+):/, "<b>$1:</b>"))
-      .join("<br>");
+    const lines = card.text.split("\n");
+    const htmlLines = [];
+    for (const line of lines) {
+      htmlLines.push(boldTrigger(line));
+    }
+    return htmlLines.join("<br>");
   }
   const flavor = FLAVOR[card.name];
-  return flavor ? `<span class="flavor">"${esc(flavor)}"</span>` : "";
+  if (flavor) {
+    return `<span class="flavor">"${escapeHTML(flavor)}"</span>`;
+  }
+  return "";
 }
 
-// ---------- Mouse input ----------
-
-document.addEventListener("click", (event) => {
-  if (ui.busy || !ui.game || ui.game.winner) return;
-  const el = event.target.closest("[data-zone]");
-
-  if (ui.selected) {
-    if (el && el.classList.contains("target")) {
-      chooseTarget(el);
-      return;
-    }
-    const sameCard = el && isSelectedElement(el);
-    clearSelection();
-    render();
-    if (!el || sameCard) return;
+// "Passive: Guard" -> "<b>Passive:</b> Guard"
+function boldTrigger(line) {
+  const colon = line.indexOf(":");
+  if (colon === -1) {
+    return escapeHTML(line);
   }
-  if (!el) return;
+  const trigger = line.slice(0, colon + 1);
+  const rest = line.slice(colon + 1);
+  return "<b>" + escapeHTML(trigger) + "</b>" + escapeHTML(rest);
+}
 
-  const index = Number(el.dataset.index);
-  if (el.dataset.zone === "hand") clickHandCard(index, el);
-  else if (el.dataset.zone === "my-board") clickMyMinion(index, el);
-});
+// ---------- Mouse and keyboard ----------
 
-document.addEventListener("contextmenu", (event) => {
-  if (ui.selected) {
-    event.preventDefault();
-    clearSelection();
-    render();
-  }
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && ui.selected) {
-    clearSelection();
-    render();
-  }
-});
-
-document.addEventListener("mousemove", (event) => {
-  if (ui.selected) drawArrow(event.clientX, event.clientY);
-});
-
-$("end-turn").addEventListener("click", (event) => {
-  event.stopPropagation();
-  if (!ui.busy && ui.game?.my_turn) sendAction({ type: "end_turn" });
-});
-
-function clickHandCard(index, el) {
-  const game = ui.game;
-  const card = game.you.hand[index];
-  if (!game.my_turn) return refuse(el, "It is not your turn");
-  if (card.targets.length === 0) {
-    if (card.cost > game.you.prayer) return refuse(el, `Not enough prayer (needs ${card.cost})`);
-    if (card.kind === "minion" && game.you.board.length >= 5) return refuse(el, "Your board is full");
-    return refuse(el, "You can't play that right now");
-  }
-  if (card.needs_target) {
-    ui.selected = { kind: "play", index, targets: card.targets };
-    render();
+// One click listener for the whole page. Every clickable card or hero has a
+// data-zone attribute, so we look up which one (if any) was clicked.
+document.addEventListener("click", function (event) {
+  if (ui.busy || ui.game === null || ui.game.winner) {
     return;
   }
-  sendAction({ type: "play", hand_index: index, target_index: null });
+  const clicked = event.target.closest("[data-zone]");
+
+  if (ui.selected !== null) {
+    // While aiming: a red target finishes the move, anything else cancels it
+    if (clicked !== null && clicked.classList.contains("target")) {
+      chooseTarget(clicked);
+      return;
+    }
+    const clickedSameCard = clicked !== null && isSelectedElement(clicked);
+    cancelAiming();
+    if (clicked === null || clickedSameCard) {
+      return;
+    }
+  }
+  if (clicked === null) {
+    return;
+  }
+
+  const index = Number(clicked.dataset.index);
+  if (clicked.dataset.zone === "hand") {
+    clickHandCard(index, clicked);
+  } else if (clicked.dataset.zone === "my-board") {
+    clickMyMinion(index, clicked);
+  }
+});
+
+// Right click or Escape cancels aiming
+document.addEventListener("contextmenu", function (event) {
+  if (ui.selected !== null) {
+    event.preventDefault();
+    cancelAiming();
+  }
+});
+
+document.addEventListener("keydown", function (event) {
+  if (event.key === "Escape" && ui.selected !== null) {
+    cancelAiming();
+  }
+});
+
+document.addEventListener("mousemove", function (event) {
+  if (ui.selected !== null) {
+    drawArrow(event.clientX, event.clientY);
+  }
+});
+
+getById("end-turn").addEventListener("click", function (event) {
+  // Don't let the page-wide click listener handle this click too
+  event.stopPropagation();
+  if (!ui.busy && ui.game !== null && ui.game.my_turn) {
+    sendAction({ type: "end_turn" });
+  }
+});
+
+function clickHandCard(index, cardElement) {
+  const game = ui.game;
+  const card = game.you.hand[index];
+
+  if (!game.my_turn) {
+    refuse(cardElement, "It is not your turn");
+    return;
+  }
+  // No legal targets means the card can't be played right now. Explain why.
+  if (card.targets.length === 0) {
+    if (card.cost > game.you.prayer) {
+      refuse(cardElement, "Not enough prayer (needs " + card.cost + ")");
+    } else if (card.kind === "minion" && game.you.board.length >= MAX_BOARD_SIZE) {
+      refuse(cardElement, "Your board is full");
+    } else {
+      refuse(cardElement, "You can't play that right now");
+    }
+    return;
+  }
+
+  if (card.needs_target) {
+    // Start aiming; the next click on a red target plays the card
+    ui.selected = { kind: "play", index: index, targets: card.targets };
+    render();
+  } else {
+    sendAction({ type: "play", hand_index: index, target_index: null });
+  }
 }
 
-function clickMyMinion(index, el) {
+function clickMyMinion(index, minionElement) {
   const minion = ui.game.you.board[index];
-  if (!ui.game.my_turn) return refuse(el, "It is not your turn");
-  if (minion.targets.length === 0) {
-    return refuse(el, minion.can_attack ? "Nothing to attack" : `${minion.name} can't attack this turn`);
+
+  if (!ui.game.my_turn) {
+    refuse(minionElement, "It is not your turn");
+    return;
   }
-  ui.selected = { kind: "attack", index, targets: minion.targets };
+  if (minion.targets.length === 0) {
+    if (minion.can_attack) {
+      refuse(minionElement, "Nothing to attack");
+    } else {
+      refuse(minionElement, minion.name + " can't attack this turn");
+    }
+    return;
+  }
+
+  // Start aiming; the next click on a red target attacks it
+  ui.selected = { kind: "attack", index: index, targets: minion.targets };
   render();
 }
 
-async function chooseTarget(targetEl) {
-  const targetIndex = targetEl.dataset.zone === "enemy-hero" ? null : Number(targetEl.dataset.index);
-  const { kind, index } = ui.selected;
-  if (kind === "attack") {
-    await lunge(minionSelector("you", index), targetEl);
+async function chooseTarget(targetElement) {
+  // null means the enemy hero, a number means an enemy minion
+  let targetIndex = null;
+  if (targetElement.dataset.zone !== "enemy-hero") {
+    targetIndex = Number(targetElement.dataset.index);
+  }
+
+  const index = ui.selected.index;
+  if (ui.selected.kind === "attack") {
+    await lunge(minionSelector("you", index), targetElement);
     sendAction({ type: "attack", attacker_index: index, target_index: targetIndex });
   } else {
     sendAction({ type: "play", hand_index: index, target_index: targetIndex });
   }
 }
 
-function refuse(el, message) {
-  el.classList.remove("shake");
-  void el.offsetWidth; // restart the animation
-  el.classList.add("shake");
+function refuse(element, message) {
+  restartAnimation(element, "shake");
   toast(message);
+}
+
+function cancelAiming() {
+  clearSelection();
+  render();
 }
 
 function clearSelection() {
@@ -341,177 +571,255 @@ function clearSelection() {
   hideArrow();
 }
 
-function isTargetIndex(index) {
-  return ui.selected !== null && ui.selected.targets.includes(index);
+// True if we are aiming and `index` is one of the legal targets (null = enemy hero)
+function isTarget(index) {
+  if (ui.selected === null) {
+    return false;
+  }
+  return ui.selected.targets.includes(index);
 }
 
-function isSelectedElement(el) {
-  const zone = ui.selected.kind === "play" ? "hand" : "my-board";
-  return el.dataset.zone === zone && Number(el.dataset.index) === ui.selected.index;
+// True if the card or minion at `index` is the one we are aiming with
+function isSelected(kind, index) {
+  if (ui.selected === null) {
+    return false;
+  }
+  return ui.selected.kind === kind && ui.selected.index === index;
+}
+
+function isSelectedElement(element) {
+  const index = Number(element.dataset.index);
+  if (element.dataset.zone === "hand") {
+    return isSelected("play", index);
+  }
+  if (element.dataset.zone === "my-board") {
+    return isSelected("attack", index);
+  }
+  return false;
 }
 
 // ---------- Effects: arrow, lunge, floating numbers, banner, toast ----------
 
-function drawArrow(x, y) {
-  const zone = ui.selected.kind === "play" ? "hand" : "my-board";
-  const from = document.querySelector(`[data-zone="${zone}"][data-index="${ui.selected.index}"]`);
-  if (!from) return;
+function selectedElement() {
+  let zone = "my-board";
+  if (ui.selected.kind === "play") {
+    zone = "hand";
+  }
+  return document.querySelector(`[data-zone="${zone}"][data-index="${ui.selected.index}"]`);
+}
+
+// Draws a curved arrow from the selected card to the mouse
+function drawArrow(mouseX, mouseY) {
+  const from = selectedElement();
+  if (from === null) {
+    return;
+  }
   const box = from.getBoundingClientRect();
-  const sx = box.left + box.width / 2;
-  const sy = box.top + box.height / 3;
-  // Curve the arrow upwards, like a bow shot
-  const cx = (sx + x) / 2;
-  const cy = Math.min(sy, y) - 80;
-  $("arrow").setAttribute("d", `M ${sx} ${sy} Q ${cx} ${cy} ${x} ${y}`);
+  const startX = box.left + box.width / 2;
+  const startY = box.top + box.height / 3;
+  // The curve bends through a point above the middle, like a bow shot
+  const bendX = (startX + mouseX) / 2;
+  const bendY = Math.min(startY, mouseY) - 80;
+  const path = `M ${startX} ${startY} Q ${bendX} ${bendY} ${mouseX} ${mouseY}`;
+  getById("arrow").setAttribute("d", path);
 }
 
 function hideArrow() {
-  $("arrow").setAttribute("d", "");
+  getById("arrow").setAttribute("d", "");
 }
 
-async function lunge(attackerSelector, targetEl) {
+// Moves the attacker most of the way to the target and back again
+async function lunge(attackerSelector, targetElement) {
   const attacker = document.querySelector(attackerSelector);
-  if (!attacker) return;
-  const a = attacker.getBoundingClientRect();
-  const t = targetEl.getBoundingClientRect();
-  const dx = (t.left + t.width / 2 - (a.left + a.width / 2)) * 0.75;
-  const dy = (t.top + t.height / 2 - (a.top + a.height / 2)) * 0.75;
-  const animation = attacker.animate(
-    [
-      { transform: "translate(0, 0) scale(1)" },
-      { transform: `translate(${dx}px, ${dy}px) scale(1.1)`, offset: 0.6 },
-      { transform: "translate(0, 0) scale(1)" },
-    ],
-    { duration: 380, easing: "ease-in" },
-  );
+  if (attacker === null) {
+    return;
+  }
+  const from = centerOf(attacker);
+  const to = centerOf(targetElement);
+  const moveX = (to.x - from.x) * 0.75;
+  const moveY = (to.y - from.y) * 0.75;
+
+  const keyframes = [
+    { transform: "translate(0, 0) scale(1)" },
+    { transform: `translate(${moveX}px, ${moveY}px) scale(1.1)`, offset: 0.6 },
+    { transform: "translate(0, 0) scale(1)" },
+  ];
+  attacker.animate(keyframes, { duration: 380, easing: "ease-in" });
+  // Wait until the attacker is close to the target before sending the attack
   await sleep(230);
-  return animation;
 }
 
+// Shows "-3" or "+5" floating up from a hero or minion
 function floatNumber(selector, amount) {
-  const el = document.querySelector(selector);
-  if (!el) return;
-  const box = el.getBoundingClientRect();
-  const float = document.createElement("div");
-  float.className = `float ${amount < 0 ? "damage" : "heal"}`;
-  float.textContent = amount > 0 ? `+${amount}` : `${amount}`;
-  float.style.left = `${box.left + box.width / 2}px`;
-  float.style.top = `${box.top + box.height / 2}px`;
-  document.body.appendChild(float);
-  setTimeout(() => float.remove(), 1200);
+  const element = document.querySelector(selector);
+  if (element === null) {
+    return;
+  }
+  const center = centerOf(element);
+  const number = document.createElement("div");
   if (amount < 0) {
-    el.classList.remove("shake");
-    void el.offsetWidth;
-    el.classList.add("shake");
+    number.className = "float damage";
+    number.textContent = String(amount);
+  } else {
+    number.className = "float heal";
+    number.textContent = "+" + amount;
+  }
+  number.style.left = center.x + "px";
+  number.style.top = center.y + "px";
+  document.body.appendChild(number);
+  setTimeout(function () {
+    number.remove();
+  }, 1200);
+
+  if (amount < 0) {
+    restartAnimation(element, "shake");
   }
 }
 
 function showBanner(text) {
-  const banner = $("banner");
+  const banner = getById("banner");
   banner.textContent = text;
-  banner.classList.remove("flash");
-  void banner.offsetWidth;
-  banner.classList.add("flash");
+  restartAnimation(banner, "flash");
 }
 
 let toastTimer = null;
 function toast(message) {
-  const el = $("toast");
-  el.textContent = message;
-  el.classList.add("show");
+  const element = getById("toast");
+  element.textContent = message;
+  element.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+  toastTimer = setTimeout(function () {
+    element.classList.remove("show");
+  }, 1800);
 }
 
-// ---------- Overlays ----------
+// ---------- Overlays: start menu, game over, pass the device ----------
+
+const NEW_GAME_BUTTONS = `
+  <div class="buttons">
+    <button data-start="ai">⚔️ Play vs AI</button>
+    <button data-start="hotseat">👥 Two players</button>
+  </div>`;
 
 function showOverlay(html) {
-  const overlay = $("overlay");
+  const overlay = getById("overlay");
   overlay.innerHTML = `<div class="panel">${html}</div>`;
   overlay.classList.add("show");
 }
 
 function hideOverlay() {
-  $("overlay").classList.remove("show");
+  getById("overlay").classList.remove("show");
 }
 
 function showStartMenu() {
   showOverlay(`
     <h1>Cardgame</h1>
     <p>Goblins, giants and Wind Strikes await.</p>
-    <div class="buttons">
-      <button data-start="ai">⚔️ Play vs AI</button>
-      <button data-start="hotseat">👥 Two players</button>
-    </div>`);
+    ${NEW_GAME_BUTTONS}`);
 }
 
 function showGameOver(game) {
-  const won = game.winner === game.you.name;
-  const title = game.vs_ai ? (won ? "Victory!" : "Defeat") : `${esc(game.winner)} wins!`;
-  const text = game.vs_ai
-    ? (won ? "The enemy hero has fallen. Songs will be sung of this day." : "Your hero has fallen... but legends rise again.")
-    : "A battle for the ages.";
-  setTimeout(() => showOverlay(`
-    <h1>${title}</h1>
-    <p>${text}</p>
-    <div class="buttons">
-      <button data-start="ai">⚔️ Play vs AI</button>
-      <button data-start="hotseat">👥 Two players</button>
-    </div>`), 900);
+  let title;
+  let text;
+  if (!game.vs_ai) {
+    title = escapeHTML(game.winner) + " wins!";
+    text = "A battle for the ages.";
+  } else if (game.winner === game.you.name) {
+    title = "Victory!";
+    text = "The enemy hero has fallen. Songs will be sung of this day.";
+  } else {
+    title = "Defeat";
+    text = "Your hero has fallen... but legends rise again.";
+  }
+  // Wait a moment, so the last hit can be seen before the overlay covers it
+  setTimeout(function () {
+    showOverlay(`<h1>${title}</h1><p>${text}</p>${NEW_GAME_BUTTONS}`);
+  }, 900);
 }
 
 function showPassDevice(name) {
   showOverlay(`
-    <h1>${esc(name)}</h1>
+    <h1>${escapeHTML(name)}</h1>
     <p>It's your turn. Make sure your opponent isn't peeking!</p>
     <div class="buttons"><button data-continue>Show my hand</button></div>`);
 }
 
-$("overlay").addEventListener("click", (event) => {
+getById("overlay").addEventListener("click", function (event) {
   event.stopPropagation();
   const button = event.target.closest("button");
-  if (!button) return;
-  if (button.dataset.start) startGame(button.dataset.start === "ai");
-  if (button.hasAttribute("data-continue")) {
+  if (button === null) {
+    return;
+  }
+  if (button.dataset.start === "ai") {
+    startGame(true);
+  } else if (button.dataset.start === "hotseat") {
+    startGame(false);
+  } else if (button.hasAttribute("data-continue")) {
     hideOverlay();
-    showBanner(`${ui.game.you.name}'s turn`);
+    showBanner(ui.game.you.name + "'s turn");
   }
 });
 
 // ---------- Small helpers ----------
 
 function heroSelector(side) {
-  return side === "enemy" ? '[data-zone="enemy-hero"]' : '[data-zone="my-hero"]';
+  if (side === "enemy") {
+    return '[data-zone="enemy-hero"]';
+  }
+  return '[data-zone="my-hero"]';
 }
 
 function minionSelector(side, index) {
-  const zone = side === "enemy" ? "enemy-board" : "my-board";
+  let zone = "my-board";
+  if (side === "enemy") {
+    zone = "enemy-board";
+  }
   return `[data-zone="${zone}"][data-index="${index}"]`;
 }
 
-function slug(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+function centerOf(element) {
+  const box = element.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 }
 
-function esc(text) {
-  return String(text).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[c]);
+// CSS animations only run when a class is added. To run one again, remove the
+// class, make the browser notice (reading offsetWidth does that), and add it back.
+function restartAnimation(element, className) {
+  element.classList.remove(className);
+  element.offsetWidth;
+  element.classList.add(className);
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+// "Hill Giant" -> "hill_giant", the file name used in assets/cards/
+function slug(cardName) {
+  return cardName.toLowerCase().replaceAll(" ", "_");
+}
+
+// Makes text safe to put inside HTML, so e.g. "<" is shown instead of starting a tag
+function escapeHTML(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function sleep(milliseconds) {
+  return new Promise(function (resolve) {
+    setTimeout(resolve, milliseconds);
+  });
 }
 
 // ---------- Start ----------
 
 async function init() {
   try {
-    ui.images = await api("/api/images");
-  } catch {
+    ui.images = await getJson("/api/images");
+  } catch (error) {
     ui.images = {};
   }
-  ui.game = await api("/api/state");
+  ui.game = await getJson("/api/state");
   render();
   showStartMenu();
 }

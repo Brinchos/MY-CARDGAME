@@ -36,7 +36,10 @@ class Minion:
     @property
     def has_guard(self) -> bool:
         """True if the card has the Guard special power."""
-        return any(isinstance(power, Guard) for power in self.card.special_powers)
+        for power in self.card.special_powers:
+            if isinstance(power, Guard):
+                return True
+        return False
 
     @property
     def is_dead(self) -> bool:

@@ -1,7 +1,6 @@
 """Tests for the starter deck."""
 
 import random
-from collections import Counter
 
 from cardgame.engine.decks import STARTER_DECK, build_starter_deck
 
@@ -13,18 +12,21 @@ def test_starter_deck_has_20_cards() -> None:
 def test_starter_deck_has_the_right_number_of_each_card() -> None:
     deck = build_starter_deck(random.Random(1))
 
-    assert Counter(deck) == STARTER_DECK
+    for card, copies in STARTER_DECK.items():
+        assert deck.count(card) == copies
 
 
 def test_same_seed_gives_same_order() -> None:
-    assert build_starter_deck(random.Random(42)) == build_starter_deck(
-        random.Random(42)
-    )
+    first = build_starter_deck(random.Random(42))
+    second = build_starter_deck(random.Random(42))
+
+    assert first == second
 
 
 def test_deck_is_shuffled() -> None:
-    unshuffled = build_starter_deck(random.Random(1))
-    unshuffled.sort(key=lambda card: card.name)
+    unshuffled = []
+    for card, copies in STARTER_DECK.items():
+        unshuffled.extend([card] * copies)
 
     shuffled = build_starter_deck(random.Random(1))
 

@@ -1,7 +1,5 @@
 """Tests for the game loop, using a fake keyboard and screen."""
 
-from collections.abc import Callable
-
 from cardgame.console.loop import run
 from cardgame.engine.decks import GOBLIN, HILL_GIANT
 from cardgame.engine.game import Game
@@ -20,25 +18,42 @@ def make_game() -> Game:
     )
 
 
-def fake_keyboard(lines: list[str]) -> Callable[[str], str]:
-    """Return a `read` function that types `lines` one at a time, then Ctrl+D."""
-    remaining = iter(lines)
+class FakeKeyboard:
+    """Pretends to be a player typing `lines`, one line each time it is asked."""
 
-    def read(prompt: str) -> str:
-        """Ignore the prompt and return the next typed line."""
-        try:
-            return next(remaining)
-        except StopIteration:
-            raise EOFError from None
+    def __init__(self, lines: list[str]) -> None:
+        """Remember the lines that will be typed, in order."""
+        self.lines = list(lines)
 
-    return read
+    def read(self, prompt: str) -> str:
+        """Return the next typed line. With no lines left, act like Ctrl+D."""
+        if not self.lines:
+            raise EOFError
+        return self.lines.pop(0)
+
+
+class FakeScreen:
+    """Collects everything the game prints, so tests can check it."""
+
+    def __init__(self) -> None:
+        """Start with nothing printed."""
+        self.lines: list[str] = []
+
+    def write(self, text: str) -> None:
+        """Remember one printed line."""
+        self.lines.append(text)
+
+    def text(self) -> str:
+        """Everything printed so far, as one string."""
+        return "\n".join(self.lines)
 
 
 def play(game: Game, lines: list[str], ai_index: int | None = None) -> str:
-    """Run the loop with `lines` as input and return everything it wrote."""
-    output: list[str] = []
-    run(game, read=fake_keyboard(lines), write=output.append, ai_index=ai_index)
-    return "\n".join(output)
+    """Run the loop with `lines` as input and return everything it printed."""
+    keyboard = FakeKeyboard(lines)
+    screen = FakeScreen()
+    run(game, read=keyboard.read, write=screen.write, ai_index=ai_index)
+    return screen.text()
 
 
 def test_quit_stops_the_game() -> None:
@@ -93,7 +108,7 @@ def test_illegal_play_shows_error_and_keeps_going() -> None:
 def test_game_ends_when_a_hero_dies() -> None:
     game = make_game()
     game.current_player.board = [Minion(card=HILL_GIANT, can_attack=True)]
-    game.opponent.hero.take_damage(MAX_HERO_HITPOINTS - 3)
+    game.opponent.hero.take_damage(MAX_HERO_HITPOINTS - 3)  # leave 3 hitpoints
 
     output = play(game, ["attack 0"])
 

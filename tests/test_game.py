@@ -155,7 +155,7 @@ def test_spell_with_invalid_target_index_is_not_allowed() -> None:
 def test_killing_enemy_hero_wins_the_game() -> None:
     game = make_game()
     game.current_player.board = [ready_minion(HILL_GIANT)]
-    game.opponent.hero.take_damage(MAX_HERO_HITPOINTS - 3)
+    game.opponent.hero.take_damage(MAX_HERO_HITPOINTS - 3)  # leave 3 hitpoints
 
     game.attack(0)
 
@@ -165,7 +165,7 @@ def test_killing_enemy_hero_wins_the_game() -> None:
 
 def test_fatigue_can_end_the_game() -> None:
     game = make_game(deck=[])
-    game.players[1].hero.take_damage(MAX_HERO_HITPOINTS - 1)
+    game.players[1].hero.take_damage(MAX_HERO_HITPOINTS - 1)  # leave 1 hitpoint
 
     game.end_turn()
 

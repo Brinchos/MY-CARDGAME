@@ -33,7 +33,12 @@ def test_cards_carry_everything_printed_on_them() -> None:
     state = make_client().get("/api/state").json()
 
     card = state["you"]["hand"][0]
-    assert {"name", "cost", "kind", "text", "targets", "needs_target"} <= card.keys()
+    assert "name" in card
+    assert "cost" in card
+    assert "kind" in card
+    assert "text" in card
+    assert "targets" in card
+    assert "needs_target" in card
 
 
 def test_new_hot_seat_game() -> None:
@@ -74,19 +79,24 @@ def test_end_turn_lets_the_ai_play_and_gives_the_turn_back() -> None:
     assert state["you"]["max_prayer"] == 2
 
 
-def test_playable_cards_list_their_legal_targets() -> None:
-    client = make_client()
-    hand = client.get("/api/state").json()["you"]["hand"]
+def test_only_affordable_cards_have_targets() -> None:
+    # With seed 1 the hand is: Al Kharid Warrior (2), Shark (2), Goblin (1),
+    # Barbarian (3) - and the player has 1 prayer.
+    hand = make_client().get("/api/state").json()["you"]["hand"]
 
-    for i, card in enumerate(hand):
-        if card["targets"]:
-            target = card["targets"][0]
-            response = client.post(
-                "/api/action",
-                json={"type": "play", "hand_index": i, "target_index": target},
-            )
-            assert response.status_code == 200
-            break
+    assert hand[0]["name"] == "Al Kharid Warrior"
+    assert hand[0]["targets"] == []
+    assert hand[2]["name"] == "Goblin"
+    assert hand[2]["targets"] == [None]  # None means "no target / the enemy hero"
+
+
+def test_playing_a_card_puts_it_on_the_board() -> None:
+    client = make_client()
+
+    state = client.post("/api/action", json={"type": "play", "hand_index": 2}).json()
+
+    assert state["you"]["board"][0]["name"] == "Goblin"
+    assert len(state["you"]["hand"]) == 3
 
 
 def test_action_response_includes_state_before_the_ai_moves() -> None:

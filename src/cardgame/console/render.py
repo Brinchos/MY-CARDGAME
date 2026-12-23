@@ -2,6 +2,7 @@
 
 from typing import assert_never
 
+from cardgame.engine.actions import Action, Attack, EndTurn, Play
 from cardgame.engine.cards import Card, MinionCard, SpellCard
 from cardgame.engine.effects import DealDamage, Effect, Heal
 from cardgame.engine.game import Game
@@ -59,6 +60,37 @@ def format_board(board: list[Minion]) -> str:
     if not board:
         return "(empty)"
     return "  ".join(f"[{i}] {format_minion(m)}" for i, m in enumerate(board))
+
+
+def format_action(action: Action, game: Game) -> str:
+    """Describe an action in words, e.g. 'Hill Giant attacks Zezima'.
+
+    Call it before performing the action, while the cards are still where it says.
+    """
+    me = game.current_player
+    enemy = game.opponent
+
+    def target_name(target_index: int | None) -> str:
+        """Name of the enemy minion at `target_index`, or the enemy hero."""
+        if target_index is None or not 0 <= target_index < len(enemy.board):
+            return enemy.hero.name
+        return enemy.board[target_index].name
+
+    match action:
+        case Play(hand_index=hand_index, target_index=target_index):
+            card = me.hand[hand_index]
+            if isinstance(card, SpellCard) and isinstance(card.effect, DealDamage):
+                return (
+                    f"{me.hero.name} casts {card.name} on {target_name(target_index)}"
+                )
+            return f"{me.hero.name} plays {card.name}"
+        case Attack(attacker_index=attacker_index, target_index=target_index):
+            attacker = me.board[attacker_index].name
+            return f"{attacker} attacks {target_name(target_index)}"
+        case EndTurn():
+            return f"{me.hero.name} ends the turn"
+        case _:
+            assert_never(action)
 
 
 def render_game(game: Game) -> str:

@@ -1,6 +1,7 @@
 """Tests for turning the game state into text."""
 
 from cardgame.console.render import (
+    format_action,
     format_board,
     format_card,
     format_effect,
@@ -8,6 +9,7 @@ from cardgame.console.render import (
     format_power,
     render_game,
 )
+from cardgame.engine.actions import Attack, EndTurn, Play
 from cardgame.engine.decks import GOBLIN, HILL_GIANT, SHARK, WIND_STRIKE
 from cardgame.engine.effects import DealDamage, Heal
 from cardgame.engine.game import Game
@@ -104,3 +106,33 @@ def test_format_power() -> None:
 
 def test_format_minion_card_shows_special_powers() -> None:
     assert format_card(HILL_GIANT) == "Hill Giant (4) - Minion 3/5 - Passive: Guard"
+
+
+def test_format_action_play_minion() -> None:
+    game = make_game()
+    game.current_player.hand = [GOBLIN]
+
+    assert format_action(Play(hand_index=0), game) == "Zezima plays Goblin"
+
+
+def test_format_action_spell_on_minion() -> None:
+    game = make_game()
+    game.current_player.hand = [WIND_STRIKE]
+    game.opponent.board = [Minion(card=GOBLIN)]
+
+    text = format_action(Play(hand_index=0, target_index=0), game)
+
+    assert text == "Zezima casts Wind Strike on Goblin"
+
+
+def test_format_action_attack_hero() -> None:
+    game = make_game()
+    game.current_player.board = [Minion(card=HILL_GIANT)]
+
+    text = format_action(Attack(attacker_index=0), game)
+
+    assert text == "Hill Giant attacks Wise Old Man"
+
+
+def test_format_action_end_turn() -> None:
+    assert format_action(EndTurn(), make_game()) == "Zezima ends the turn"

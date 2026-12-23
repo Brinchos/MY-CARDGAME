@@ -1,5 +1,6 @@
 """The game: two players taking turns until one hero dies."""
 
+import copy
 import random
 from dataclasses import dataclass
 from typing import assert_never
@@ -89,6 +90,18 @@ class Game:
                 self.end_turn()
             case _:
                 assert_never(action)
+
+    def can_perform(self, action: Action) -> bool:
+        """True if the rules allow `action` right now. The game itself is not changed.
+
+        The action is tried on a copy of the game, so the rules only live in one place.
+        """
+        trial = copy.deepcopy(self)
+        try:
+            trial.perform(action)
+        except IllegalPlayError:
+            return False
+        return True
 
     def end_turn(self) -> None:
         """Pass the turn to the opponent and start their turn."""

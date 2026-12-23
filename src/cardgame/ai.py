@@ -1,6 +1,5 @@
 """A simple AI opponent that picks one action at a time for the current player."""
 
-import copy
 from collections.abc import Iterator
 
 from cardgame.engine.actions import Action, Attack, EndTurn, Play
@@ -8,7 +7,6 @@ from cardgame.engine.cards import SpellCard
 from cardgame.engine.effects import DealDamage, Heal
 from cardgame.engine.game import Game
 from cardgame.engine.heroes import MAX_HERO_HITPOINTS
-from cardgame.engine.player import IllegalPlayError
 
 
 def choose_action(game: Game) -> Action:
@@ -17,7 +15,7 @@ def choose_action(game: Game) -> Action:
     Call it again after performing the action, until it returns EndTurn.
     """
     for action in _candidate_actions(game):
-        if _is_legal(game, action):
+        if game.can_perform(action):
             return action
     return EndTurn()
 
@@ -57,13 +55,3 @@ def _candidate_actions(game: Game) -> Iterator[Action]:
                 if enemy_minion.has_guard:
                     yield Attack(attacker_index=i, target_index=j)
             yield Attack(attacker_index=i)
-
-
-def _is_legal(game: Game, action: Action) -> bool:
-    """Try `action` on a copy of the game and report whether the rules allow it."""
-    trial = copy.deepcopy(game)
-    try:
-        trial.perform(action)
-    except IllegalPlayError:
-        return False
-    return True

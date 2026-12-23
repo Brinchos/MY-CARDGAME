@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cardgame</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Cinzel+Decorative:wght@700;900&family=Crimson+Text:ital,wght@0,400;0,700;1,400&display=swap">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main id="table">
+    <div id="enemy-hand" class="enemy-hand"></div>
+
+    <section class="row enemy-row">
+      <div id="enemy-hero" class="hero-zone"></div>
+      <div id="enemy-board" class="board"></div>
+    </section>
+
+    <div id="divider">
+      <div id="banner"></div>
+    </div>
+
+    <section class="row my-row">
+      <div id="my-hero" class="hero-zone"></div>
+      <div id="my-board" class="board"></div>
+    </section>
+
+    <div id="my-hand" class="hand"></div>
+
+    <button id="end-turn" type="button">End<br>Turn</button>
+  </main>
+
+  <svg id="arrow-layer" aria-hidden="true">
+    <defs>
+      <marker id="arrow-head" viewBox="0 0 10 10" refX="5" refY="5"
+              markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#ff5a36"></path>
+      </marker>
+    </defs>
+    <path id="arrow" marker-end="url(#arrow-head)"></path>
+  </svg>
+
+  <div id="toast" role="status"></div>
+  <div id="overlay" class="overlay"></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

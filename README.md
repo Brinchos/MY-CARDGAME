@@ -14,7 +14,8 @@ Built as a learning project in Python. See [RULES.md](RULES.md) for the game rul
 
 ```sh
 uv sync              # create .venv and install dependencies
-uv run cardgame # play the game
+uv run cardgame      # play in the terminal
+uv run cardgame-web  # play in the browser (opens automatically)
 ```
 
 ## Development

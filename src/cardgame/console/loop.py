@@ -5,7 +5,7 @@ from typing import assert_never
 
 from cardgame.ai import choose_action
 from cardgame.console.commands import CommandError, Help, Quit, parse_command
-from cardgame.console.render import render_game
+from cardgame.console.render import format_action, render_game
 from cardgame.engine.actions import Attack, EndTurn, Play
 from cardgame.engine.game import Game
 from cardgame.engine.player import IllegalPlayError
@@ -32,8 +32,8 @@ def run(
     while not game.is_over:
         if game.current_index == ai_index:
             action = choose_action(game)
+            write(f"AI: {format_action(action, game)}")
             game.perform(action)
-            write(f"AI: {action}")
             # Let the AI pick its next action instead of asking for input
             continue
         write("")

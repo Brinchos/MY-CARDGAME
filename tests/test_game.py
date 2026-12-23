@@ -291,3 +291,26 @@ def test_perform_end_turn_action() -> None:
     game.perform(EndTurn())
 
     assert game.current_player is game.players[1]
+
+
+def test_can_perform_legal_action() -> None:
+    game = make_game()
+    game.current_player.board = [ready_minion(GOBLIN)]
+
+    assert game.can_perform(Attack(attacker_index=0))
+
+
+def test_can_perform_illegal_action() -> None:
+    game = make_game()
+
+    assert not game.can_perform(Attack(attacker_index=0))
+
+
+def test_can_perform_does_not_change_the_game() -> None:
+    game = make_game()
+    game.current_player.board = [ready_minion(GOBLIN)]
+
+    game.can_perform(Attack(attacker_index=0))
+
+    assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS
+    assert game.current_player.board[0].can_attack

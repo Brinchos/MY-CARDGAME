@@ -117,8 +117,8 @@ def test_ai_takes_its_turn() -> None:
 
     output = play(game, ["end", "quit"], ai_index=1)
 
-    assert "AI: Play(hand_index=0, target_index=None)" in output
-    assert "AI: EndTurn()" in output
+    assert "AI: Wise Old Man plays Goblin" in output
+    assert "AI: Wise Old Man ends the turn" in output
     assert game.current_player is game.players[0]
     assert len(game.players[1].board) == 1
 
@@ -131,7 +131,7 @@ def test_ai_turn_does_not_read_input() -> None:
     output = play(game, [], ai_index=1)
 
     # The AI played its whole turn before the empty keyboard made the human quit
-    assert "AI: EndTurn()" in output
+    assert "AI: Wise Old Man ends the turn" in output
     assert output.endswith("Bye!")
 
 

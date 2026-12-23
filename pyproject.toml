@@ -4,10 +4,14 @@ version = "0.1.0"
 description = "A simplified Hearthstone-inspired card game with an Old School RuneScape theme."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "fastapi>=0.168.4",
+    "uvicorn>=0.58.0",
+]
 
 [project.scripts]
 cardgame = "cardgame.__main__:main"
+cardgame-web = "cardgame.web.app:main"
 
 [build-system]
 requires = ["uv_build>=0.8.0"]
@@ -15,6 +19,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.1",
     "mypy>=1.11",
     "pytest>=8.0",
     "ruff>=0.6",

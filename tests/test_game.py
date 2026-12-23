@@ -4,6 +4,7 @@ import random
 
 import pytest
 
+from cardgame.engine.actions import Attack, EndTurn, Play
 from cardgame.engine.cards import Card, MinionCard, SpellCard
 from cardgame.engine.effects import DealDamage
 from cardgame.engine.game import Game, new_game
@@ -263,3 +264,30 @@ def test_spells_ignore_guard() -> None:
     game.play_card(0)
 
     assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS - 2
+
+
+def test_perform_play_action() -> None:
+    game = make_game()
+    game.start()
+
+    game.perform(Play(hand_index=0))
+
+    assert len(game.current_player.board) == 1
+
+
+def test_perform_attack_action() -> None:
+    game = make_game()
+    game.current_player.board = [ready_minion(HILL_GIANT)]
+
+    game.perform(Attack(attacker_index=0))
+
+    assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS - 3
+
+
+def test_perform_end_turn_action() -> None:
+    game = make_game()
+    game.start()
+
+    game.perform(EndTurn())
+
+    assert game.current_player is game.players[1]

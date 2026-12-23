@@ -10,8 +10,8 @@ from cardgame.__main__ import main
 def test_main_runs(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Pretend the player types "quit" straight away
-    monkeypatch.setattr("sys.stdin", io.StringIO("quit\n"))
+    # Pretend the player answers "no AI" and then types "quit" straight away
+    monkeypatch.setattr("sys.stdin", io.StringIO("n\nquit\n"))
 
     main()
 

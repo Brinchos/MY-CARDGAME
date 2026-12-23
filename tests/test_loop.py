@@ -34,10 +34,10 @@ def fake_keyboard(lines: list[str]) -> Callable[[str], str]:
     return read
 
 
-def play(game: Game, lines: list[str]) -> str:
+def play(game: Game, lines: list[str], ai_index: int | None = None) -> str:
     """Run the loop with `lines` as input and return everything it wrote."""
     output: list[str] = []
-    run(game, read=fake_keyboard(lines), write=output.append)
+    run(game, read=fake_keyboard(lines), write=output.append, ai_index=ai_index)
     return "\n".join(output)
 
 
@@ -109,3 +109,36 @@ def test_help_text_is_included_twice_when_help_is_typed() -> None:
     output = play(game, ["help", "quit"])
 
     assert output.count("Commands:") == 2
+
+
+def test_ai_takes_its_turn() -> None:
+    game = make_game()
+    game.start()
+
+    output = play(game, ["end", "quit"], ai_index=1)
+
+    assert "AI: Play(hand_index=0, target_index=None)" in output
+    assert "AI: EndTurn()" in output
+    assert game.current_player is game.players[0]
+    assert len(game.players[1].board) == 1
+
+
+def test_ai_turn_does_not_read_input() -> None:
+    game = make_game()
+    game.start()
+    game.end_turn()  # the AI starts on its own turn
+
+    output = play(game, [], ai_index=1)
+
+    # The AI played its whole turn before the empty keyboard made the human quit
+    assert "AI: EndTurn()" in output
+    assert output.endswith("Bye!")
+
+
+def test_ai_can_be_the_first_player() -> None:
+    game = make_game()
+    game.start()
+
+    play(game, [], ai_index=0)
+
+    assert game.current_player is game.players[1]

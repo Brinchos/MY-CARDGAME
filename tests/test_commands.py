@@ -3,15 +3,13 @@
 import pytest
 
 from cardgame.console.commands import (
-    Attack,
     Command,
     CommandError,
-    EndTurn,
     Help,
-    Play,
     Quit,
     parse_command,
 )
+from cardgame.engine.actions import Attack, EndTurn, Play
 
 
 @pytest.mark.parametrize(

@@ -7,9 +7,13 @@ from cardgame.engine.game import new_game
 
 
 def main() -> None:
-    """Start a new hot-seat game in the terminal."""
+    """Start a new game in the terminal, against the AI or hot-seat."""
     print("New Cardgame")
-    run(new_game(random.Random()))
+    ai_index: int | None = None
+    choice = input("Play against the AI? (y/n) ")
+    if choice.strip().lower() == "y":
+        ai_index = 1
+    run(new_game(random.Random()), ai_index=ai_index)
 
 
 if __name__ == "__main__":

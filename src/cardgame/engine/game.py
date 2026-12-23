@@ -2,8 +2,10 @@
 
 import random
 from dataclasses import dataclass
+from typing import assert_never
 
 from cardgame.engine import combat
+from cardgame.engine.actions import Action, Attack, EndTurn, Play
 from cardgame.engine.decks import build_starter_deck
 from cardgame.engine.heroes import Hero
 from cardgame.engine.minion import Minion
@@ -75,6 +77,18 @@ class Game:
         self._check_guard(target)
         combat.attack(attacker, target)
         self._resolve_deaths()
+
+    def perform(self, action: Action) -> None:
+        """Carry out `action` for the current player."""
+        match action:
+            case Play(hand_index=hand_index, target_index=target_index):
+                self.play_card(hand_index, target_index)
+            case Attack(attacker_index=attacker_index, target_index=target_index):
+                self.attack(attacker_index, target_index)
+            case EndTurn():
+                self.end_turn()
+            case _:
+                assert_never(action)
 
     def end_turn(self) -> None:
         """Pass the turn to the opponent and start their turn."""

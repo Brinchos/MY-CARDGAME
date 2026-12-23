@@ -2,30 +2,11 @@
 
 from dataclasses import dataclass
 
+from cardgame.engine.actions import Action, Attack, EndTurn, Play
+
 
 class CommandError(Exception):
     """Raised when the typed text is not a valid command."""
-
-
-@dataclass(frozen=True, kw_only=True)
-class Play:
-    """Play a card from the hand, optionally aimed at an enemy minion."""
-
-    hand_index: int
-    target_index: int | None = None
-
-
-@dataclass(frozen=True, kw_only=True)
-class Attack:
-    """Attack with a minion; no target index means the enemy hero."""
-
-    attacker_index: int
-    target_index: int | None = None
-
-
-@dataclass(frozen=True)
-class EndTurn:
-    """End the current player's turn."""
 
 
 @dataclass(frozen=True)
@@ -38,7 +19,8 @@ class Help:
     """Show the help-text again"""
 
 
-type Command = Play | Attack | EndTurn | Help | Quit
+# A typed command is either a game action or one that only the console knows.
+type Command = Action | Help | Quit
 
 
 def parse_command(text: str) -> Command:

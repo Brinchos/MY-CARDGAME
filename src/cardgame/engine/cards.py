@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from cardgame.engine.effects import Effect
+from cardgame.engine.powers import SpecialPower
 
 MAX_COST = 10
 
@@ -32,6 +33,9 @@ class MinionCard(Card):
 
     attack: int
     health: int
+    # A tuple, not a list: the card is frozen and used as a dict key, so every
+    # field must be immutable (hashable) too.
+    special_powers: tuple[SpecialPower, ...] = ()
 
     def __post_init__(self) -> None:
         """Validate the base card values first, then the minion-specific ones."""

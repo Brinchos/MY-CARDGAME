@@ -4,6 +4,7 @@ import pytest
 
 from cardgame.engine.cards import MinionCard
 from cardgame.engine.minion import Minion
+from cardgame.engine.powers import Guard
 
 
 def make_hill_giant() -> Minion:
@@ -71,3 +72,15 @@ def test_minion_dies_at_exactly_zero_health() -> None:
 
     assert giant.health == 0
     assert giant.is_dead
+
+
+def test_minion_without_guard() -> None:
+    assert not make_hill_giant().has_guard
+
+
+def test_minion_with_guard() -> None:
+    card = MinionCard(
+        name="Hill Giant", cost=4, attack=3, health=5, special_powers=(Guard(),)
+    )
+
+    assert Minion(card=card).has_guard

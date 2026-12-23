@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from cardgame.engine.cards import MinionCard
+from cardgame.engine.powers import Guard
 
 
 @dataclass(kw_only=True)
@@ -31,6 +32,11 @@ class Minion:
     def health(self) -> int:
         """Remaining hitpoints: the card's health minus the damage taken."""
         return self.card.health - self.damage_taken
+
+    @property
+    def has_guard(self) -> bool:
+        """True if the card has the Guard special power."""
+        return any(isinstance(power, Guard) for power in self.card.special_powers)
 
     @property
     def is_dead(self) -> bool:

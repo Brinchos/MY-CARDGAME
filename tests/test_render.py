@@ -5,6 +5,7 @@ from cardgame.console.render import (
     format_card,
     format_effect,
     format_minion,
+    format_power,
     render_game,
 )
 from cardgame.engine.decks import GOBLIN, HILL_GIANT, SHARK, WIND_STRIKE
@@ -13,6 +14,7 @@ from cardgame.engine.game import Game
 from cardgame.engine.heroes import Hero
 from cardgame.engine.minion import Minion
 from cardgame.engine.player import Player
+from cardgame.engine.powers import Guard
 
 
 def make_game() -> Game:
@@ -42,7 +44,7 @@ def test_format_minion_shows_damage() -> None:
     giant = Minion(card=HILL_GIANT)
     giant.take_damage(2)
 
-    assert format_minion(giant) == "Hill Giant 3/3"
+    assert format_minion(giant) == "Hill Giant 3/3 [Guard]"
 
 
 def test_format_minion_marks_minions_that_can_attack() -> None:
@@ -56,7 +58,7 @@ def test_format_empty_board() -> None:
 def test_format_board_shows_positions() -> None:
     board = [Minion(card=GOBLIN), Minion(card=HILL_GIANT)]
 
-    assert format_board(board) == "[0] Goblin 1/2  [1] Hill Giant 3/5"
+    assert format_board(board) == "[0] Goblin 1/2  [1] Hill Giant 3/5 [Guard]"
 
 
 def test_render_game_shows_both_heroes() -> None:
@@ -94,3 +96,11 @@ def test_render_games_shows_who_won() -> None:
     text = render_game(game)
 
     assert "*** Wise Old Man wins! ***" in text
+
+
+def test_format_power() -> None:
+    assert format_power(Guard()) == "Passive: Guard"
+
+
+def test_format_minion_card_shows_special_powers() -> None:
+    assert format_card(HILL_GIANT) == "Hill Giant (4) - Minion 3/5 - Passive: Guard"

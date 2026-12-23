@@ -4,12 +4,15 @@ import random
 
 from cardgame.engine.cards import Card, MinionCard, SpellCard
 from cardgame.engine.effects import DealDamage, Heal
+from cardgame.engine.powers import Guard
 
 GOBLIN = MinionCard(name="Goblin", cost=1, attack=1, health=2)
 AL_KHARID_WARRIOR = MinionCard(name="Al Kharid Warrior", cost=2, attack=3, health=2)
-# TODO: give these their special powers once those exist (On death / Guard)
+# TODO: give Barbarian its On death power once that exists
 BARBARIAN = MinionCard(name="Barbarian", cost=3, attack=3, health=2)
-HILL_GIANT = MinionCard(name="Hill Giant", cost=4, attack=3, health=5)
+HILL_GIANT = MinionCard(
+    name="Hill Giant", cost=4, attack=3, health=5, special_powers=(Guard(),)
+)
 WIND_STRIKE = SpellCard(name="Wind Strike", cost=1, effect=DealDamage(amount=2))
 SHARK = SpellCard(name="Shark", cost=2, effect=Heal(amount=5))
 

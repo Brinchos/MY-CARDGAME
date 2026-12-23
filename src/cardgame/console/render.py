@@ -6,6 +6,7 @@ from cardgame.engine.cards import Card, MinionCard, SpellCard
 from cardgame.engine.effects import DealDamage, Effect, Heal
 from cardgame.engine.game import Game
 from cardgame.engine.minion import Minion
+from cardgame.engine.powers import Guard, SpecialPower
 
 
 def format_effect(effect: Effect) -> str:
@@ -19,11 +20,23 @@ def format_effect(effect: Effect) -> str:
             assert_never(effect)
 
 
+def format_power(power: SpecialPower) -> str:
+    """Describe a special power with its trigger, e.g. 'Passive: Guard'."""
+    match power:
+        case Guard():
+            text = "Guard"
+        case _:
+            assert_never(power)
+    return f"{power.trigger.value}: {text}"
+
+
 def format_card(card: Card) -> str:
     """Describe a card in the hand, e.g. 'Goblin (1) - Minion 1/2'."""
     match card:
         case MinionCard():
             details = f"Minion {card.attack}/{card.health}"
+            for power in card.special_powers:
+                details += f" - {format_power(power)}"
         case SpellCard():
             details = format_effect(card.effect)
         case _:
@@ -32,9 +45,13 @@ def format_card(card: Card) -> str:
 
 
 def format_minion(minion: Minion) -> str:
-    """Describe a minion on the board, e.g. 'Goblin 1/2' plus '*' if it can attack."""
+    """Describe a minion on the board, e.g. 'Hill Giant 3/5 [Guard]*'.
+
+    The '*' means the minion can attack this turn.
+    """
+    guard = " [Guard]" if minion.has_guard else ""
     ready = "*" if minion.can_attack else ""
-    return f"{minion.name} {minion.attack}/{minion.health}{ready}"
+    return f"{minion.name} {minion.attack}/{minion.health}{guard}{ready}"
 
 
 def format_board(board: list[Minion]) -> str:

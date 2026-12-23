@@ -10,10 +10,14 @@ from cardgame.engine.game import Game, new_game
 from cardgame.engine.heroes import MAX_HERO_HITPOINTS, Hero
 from cardgame.engine.minion import Minion
 from cardgame.engine.player import IllegalPlayError, Player
+from cardgame.engine.powers import Guard
 
 GOBLIN = MinionCard(name="Goblin", cost=1, attack=1, health=2)
 HILL_GIANT = MinionCard(name="Hill Giant", cost=4, attack=3, health=5)
 WIND_STRIKE = SpellCard(name="Wind Strike", cost=1, effect=DealDamage(amount=2))
+GUARD_GIANT = MinionCard(
+    name="Hill Giant", cost=4, attack=3, health=5, special_powers=(Guard(),)
+)
 
 
 def make_game(deck: list[Card] | None = None) -> Game:
@@ -214,3 +218,48 @@ def test_both_player_has_a_deck_and_a_hand_when_game_starts() -> None:
     assert len(player2_deck) == 16
     assert player1_hand is not player2_hand
     assert player1_deck is not player2_deck
+
+
+def make_game_with_enemy_guard() -> Game:
+    """Create a game where the enemy board is a Goblin and a Guard minion."""
+    game = make_game()
+    game.current_player.board = [ready_minion(HILL_GIANT)]
+    game.opponent.board = [Minion(card=GOBLIN), Minion(card=GUARD_GIANT)]
+    return game
+
+
+def test_cannot_attack_hero_past_guard() -> None:
+    game = make_game_with_enemy_guard()
+
+    with pytest.raises(IllegalPlayError, match="Guard"):
+        game.attack(0)
+
+    assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS
+    assert game.current_player.board[0].can_attack
+
+
+def test_cannot_attack_minion_without_guard_past_guard() -> None:
+    game = make_game_with_enemy_guard()
+
+    with pytest.raises(IllegalPlayError, match="Guard"):
+        game.attack(0, target_index=0)
+
+    assert game.opponent.board[0].health == 2
+
+
+def test_can_attack_the_guard_minion() -> None:
+    game = make_game_with_enemy_guard()
+
+    game.attack(0, target_index=1)
+
+    assert game.opponent.board[1].health == 5 - 3
+
+
+def test_spells_ignore_guard() -> None:
+    game = make_game_with_enemy_guard()
+    game.current_player.hand = [WIND_STRIKE]
+    game.current_player.prayer = 1
+
+    game.play_card(0)
+
+    assert game.opponent.hero.hitpoints == MAX_HERO_HITPOINTS - 2

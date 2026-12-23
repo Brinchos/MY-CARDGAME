@@ -71,7 +71,9 @@ class Game:
         """
         self._check_not_over()
         attacker = _minion_at(self.current_player.board, attacker_index)
-        combat.attack(attacker, self._enemy_target(target_index))
+        target = self._enemy_target(target_index)
+        self._check_guard(target)
+        combat.attack(attacker, target)
         self._resolve_deaths()
 
     def end_turn(self) -> None:
@@ -103,6 +105,18 @@ class Game:
             self.winner = second
         elif second.hero.is_dead:
             self.winner = first
+
+    def _check_guard(self, target: Minion | Hero) -> None:
+        """Raise IllegalPlayError if the opponent has a Guard minion and `target`
+        is not one of them."""
+        enemy_has_guard = False
+        for minion in self.opponent.board:
+            if minion.has_guard:
+                enemy_has_guard = True
+
+        target_has_guard = isinstance(target, Minion) and target.has_guard
+        if enemy_has_guard and not target_has_guard:
+            raise IllegalPlayError("You must attack a minion with Guard first")
 
 
 def _minion_at(board: list[Minion], index: int) -> Minion:

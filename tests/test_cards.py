@@ -7,6 +7,7 @@ import pytest
 from cardgame.engine.cards import MinionCard, SpellCard
 from cardgame.engine.effects import DealDamage, Heal
 from cardgame.engine.heroes import Hero
+from cardgame.engine.powers import Guard
 
 
 def make_goblin() -> MinionCard:
@@ -88,3 +89,15 @@ def test_spell_card_effect_can_be_applied() -> None:
 def test_spell_card_is_validated_like_other_cards() -> None:
     with pytest.raises(ValueError):
         SpellCard(name="", cost=1, effect=DealDamage(amount=2))
+
+
+def test_minion_card_has_no_special_powers_by_default() -> None:
+    assert make_goblin().special_powers == ()
+
+
+def test_card_with_special_powers_can_be_a_dict_key() -> None:
+    giant = MinionCard(
+        name="Hill Giant", cost=4, attack=3, health=5, special_powers=(Guard(),)
+    )
+
+    assert {giant: 3}[giant] == 3
